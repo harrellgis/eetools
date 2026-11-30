@@ -964,7 +964,7 @@ GCS_PREFIX_ALLOWED_CHARS = r"A-Za-z0-9._\-/"
 SEASON_WET: tuple[int, int] = (3, 5)  # Mar–May  (long rains)
 SEASON_DRY: tuple[int, int] = (7, 10)  # Jul–Oct  (boreal dry)
 
-#################### CHIRPS v3 PENTAD (site selection, P1) ##########################
+#################### CHIRPS v3 PENTAD ##########################
 # Same band name as the daily product, but units are mm per pentad (72 pentads/year).
 # Sums over a year or more equal the daily product to < 0.0001 mm (checked 2026-11-05),
 # so annual / multi-year totals request the pentad cadence at ~5x fewer image reads.
@@ -1007,7 +1007,6 @@ TERRACLIMATE_SCALES = {
     "tmmn": 0.1,
     "tmmx": 0.1,
 }
-TERRACLIMATE_NATIVE_SCALE_M = 4638
 # Output band names of get_terraclimate_climatology().
 TERRACLIMATE_CLIMATOLOGY_BANDS = ["cwd", "aridity", "tmin", "tmax"]
 
@@ -1035,20 +1034,11 @@ HUMAN_MODIFICATION_YEAR = 2022
 PNV_BIOME_IMAGE = "OpenLandMap/PNV/PNV_BIOME-TYPE_BIOME00K_C/v01"
 PNV_BIOME_BAND = "biome_type"
 PNV_NATIVE_SCALE_M = 1000
-# Biome codes (image property biome_type_class_values/_names, checked 2026-11-08) that
-# count as the forest integrity stratum (canopy-height test, forest-only scoring
-# extras) when the class gate falls back to PNV. Open woodland, shrubland and savanna
-# (16 temperate sclerophyll woodland and shrubland, 17 temperate evergreen needleleaf
-# open woodland, 18 tropical savanna, 20 xerophytic woods/scrub) use the non-forest
-# path: "intactness must not mean more trees" (spec §1.2; Ecosia first-run review).
-PNV_FOREST_STRATUM_BIOMES = frozenset({1, 2, 3, 4, 7, 8, 9, 13, 14, 15})
 
 #################### MERIT Hydro (HAND) ##########################
 MERIT_HYDRO_IMAGE = "MERIT/Hydro/v1_0_1"
 MERIT_HAND_BAND = "hnd"
 MERIT_NATIVE_SCALE_M = 90
-# Height above nearest drainage separating riparian/wetland (< 5 m) from upland.
-HAND_RIPARIAN_MAX_M = 5.0
 
 #################### Copernicus DEM water-body mask ##########################
 # GLO-30 WBM band: 0 no water, 1 ocean, 2 lake, 3 river (checked 2026-11-05). The DEM
@@ -1086,8 +1076,6 @@ MODIS_NBAR_QA_BANDS = {
 MODIS_NBAR_MAX_QA = 1  # 0 full inversion, 1 magnitude inversion
 MODIS_NBAR_SCALE_FACTOR = 0.0001
 MODIS_NBAR_SUBSAMPLE_DAYS = 8
-MODIS_NBAR_SCALE_M = 500
-MODIS_VI_SCALE_M = 250
 
 #################### Uploaded assets (VECEA, SoilGrids WRB) ##########################
 # Loaders resolve the asset ID as: explicit asset_id= -> environment variable -> constant.
@@ -1100,8 +1088,6 @@ VECEA_ASSET_ID = "projects/charrell-personal/assets/pnv_vecea_v2_0_Kenya"
 VECEA_ASSET_ENV = "EETOOLS_VECEA_ASSET"
 VECEA_BAND = "b1"
 VECEA_NATIVE_SCALE_M = 92
-VECEA_VERSION = "v2.0 (2024.05)"
-VECEA_DOI = "10.5281/zenodo.11125645"
 VECEA_REPRODUCE_STEPS = (
     "1) download pnv_vecea_v2_0_<Country>_raster.zip from Zenodo "
     "10.5281/zenodo.11125645; 2) upload pnv_vecea_v2_0_<Country>.tif as an image "
@@ -1215,14 +1201,6 @@ VECEA_CLASS_GROUPS: dict[int, str] = {
     15: "coastal_mosaic",
 }
 VECEA_EXCLUDED_CLASSES = frozenset({87, 88})  # sand, water bodies
-VECEA_MOSAIC_CLASSES = frozenset({15})  # CM: too broad to discriminate coastal strata
-# Groups that count as forest/woodland strata for the forest-only scoring extras.
-# VECEA_CLASS_GROUPS groups scored with the forest integrity stratum (median canopy
-# height >= FOREST_MIN_CANOPY_M, forest-only intactness extras). "woodland" is not one:
-# in Kenya it is mostly wooded grassland (e.g. Wcd, Dry combretum wooded grassland),
-# whose cells have 0-1 m median canopy, so it uses the non-forest path (1-gHM and
-# natural cover). Changed 2026-11-08 after the TGBS_Ecosia first run.
-VECEA_FOREST_STRATUM_GROUPS = frozenset({"forest", "riverine", "bamboo"})
 
 # SoilGrids WRB 2006 reference soil group codes (MostProbable.rat.json).
 WRB_CLASS_TABLE: dict[int, str] = {
@@ -1276,346 +1254,9 @@ WRB_RELATED_GROUPS: dict[str, frozenset[int]] = {
     "10_permafrost": frozenset({8}),
 }
 
-#################### SITE SELECTION (eetools.site_selection) ##########################
-# Coarse-to-fine grid (spec §5.0): fine cell = screen / k with k restricted so every
-# cell is a whole multiple of the 250 m fraction-image grid.
-ALLOWED_K = (1, 2, 4, 8)
-FRACTION_SCALE_M = 250
-SCREEN_CELL_STEP_M = 500  # grown screening cells snap up to multiples of this
-SITE_SELECTION_INDICATOR_SCALE_M = 90  # Stage 1 gate-indicator reduction
-FINE_MIN_SHARE = 0.5  # fine-cell categorical gates: in-set share >= this
-COARSE_MIN_SHARE_FLOOR = 0.05  # coarse gates: max(focal/cell area, this)
-MIN_LAND_SHARE = 0.5  # cells with less land than this (ocean) are removed
-DEFAULT_TIER_DISTANCES_KM = (25.0, 50.0, 150.0)
-DEFAULT_SCREEN_CELL_M = 2000.0
-DEFAULT_EXCLUDE_BUFFER_M = 500.0
-DEFAULT_REFERENCE_BUFFER_M = 1000.0
-DEFAULT_FOCAL_SAMPLES = 300
-REDUCE_BATCH_SIZE = 1500  # cells per reduceRegions request
-# Coastal mode: active when the focal site is within this distance of the ocean;
-# candidates must then lie within max(2 x focal distance, COASTAL_MIN_LIMIT_M).
-COASTAL_TRIGGER_M = 10_000.0
-COASTAL_MIN_LIMIT_M = 2_000.0
+# Coast distance (also read by tgbs_rs site selection).
 COAST_DISTANCE_SCALE_M = 1000
 COAST_DISTANCE_MAX_M = 50_000  # coastal mode only matters within ~10-20 km
-
-# Search ladder (spec §5.1): (max_tier, relax_substrate, relax_class) per rung.
-SEARCH_LADDERS: dict[str, tuple[tuple[int, bool, bool], ...]] = {
-    "before_tier3": (
-        (1, False, False),
-        (2, False, False),
-        (2, True, False),
-        (2, True, True),
-        (3, True, True),
-    ),
-    "after_tier3": (
-        (1, False, False),
-        (2, False, False),
-        (3, False, False),
-        (3, True, False),
-        (3, True, True),
-    ),
-    "off": (
-        (1, False, False),
-        (2, False, False),
-        (3, False, False),
-    ),
-}
-
-# SOP envelope defaults (CER-K SOP; record what was used).
-SOP_ELEVATION_TOL_M = 300.0
-SOP_RAINFALL_TOL_FRAC = 0.25
-
-# MESS predictors (condition-independent only), in interpretability priority order:
-# drop_collinear keeps the earlier variable of a correlated pair (Porfirio et al. 2014).
-ENV_PREDICTORS = [
-    "elevation",
-    "bio12",
-    "bio01",
-    "sand",
-    "clay",
-    "hand",
-    "slope",
-    "cwd",
-    "aridity",
-    "bio04",
-    "bio15",
-    "tpi",
-]
-COAST_PREDICTOR = "coast_dist"
-# Climate predictors are reduced once at coarse level and inherited by fine cells.
-CLIMATE_PREDICTORS = ["bio01", "bio04", "bio12", "bio15", "cwd", "aridity"]
-TERRAIN_SOIL_PREDICTORS = ["elevation", "slope", "tpi", "sand", "clay", "hand"]
-PREDICTOR_LABELS = {
-    "elevation": "elevation",
-    "slope": "slope",
-    "tpi": "topographic position",
-    "bio01": "mean temperature",
-    "bio04": "temperature seasonality",
-    "bio12": "annual rainfall",
-    "bio15": "rainfall seasonality",
-    "cwd": "climatic water deficit",
-    "aridity": "aridity index",
-    "sand": "sand content",
-    "clay": "clay content",
-    "hand": "height above drainage",
-    "coast_dist": "distance to coast",
-}
-# Native sampling scale (m) of each predictor for the focal MESS reference sample.
-PREDICTOR_NATIVE_SCALE_M = {
-    "elevation": 30,
-    "slope": 30,
-    "tpi": 30,
-    "bio01": WORLDCLIM_NATIVE_SCALE_M,
-    "bio04": WORLDCLIM_NATIVE_SCALE_M,
-    "bio12": WORLDCLIM_NATIVE_SCALE_M,
-    "bio15": WORLDCLIM_NATIVE_SCALE_M,
-    "cwd": TERRACLIMATE_NATIVE_SCALE_M,
-    "aridity": TERRACLIMATE_NATIVE_SCALE_M,
-    "sand": ISDA_NATIVE_SCALE_M,
-    "clay": ISDA_NATIVE_SCALE_M,
-    "hand": MERIT_NATIVE_SCALE_M,
-    "coast_dist": COAST_DISTANCE_SCALE_M,
-}
-MESS_MIN_NATIVE_PX = 9
-MESS_COLLINEARITY_R = 0.8
-TPI_RADIUS_M = 500
-# MESS range floors (spec §5.2): ("abs", total range) or ("rel", fraction of |focal
-# median|). [L] defaults, written to layer_register.
-MESS_RANGE_FLOORS: dict[str, tuple[str, float]] = {
-    "elevation": ("abs", 50.0),
-    "slope": ("abs", 2.0),
-    "tpi": ("abs", 5.0),
-    "bio01": ("abs", 0.5),
-    "bio12": ("rel", 0.05),
-    "bio04": ("rel", 0.05),
-    "bio15": ("rel", 0.05),
-    "cwd": ("rel", 0.05),
-    "aridity": ("abs", 0.05),
-    "sand": ("abs", 5.0),
-    "clay": ("abs", 5.0),
-    "hand": ("abs", 2.0),
-    "coast_dist": ("abs", 1000.0),
-}
-
-# WorldCover classes counted as natural cover (tree, shrub, grass, herbaceous wetland,
-# mangrove, moss/lichen) and the land-cover fraction classes.
-NATURAL_WORLDCOVER_CLASSES = (10, 20, 30, 90, 95, 100)
-WORLDCOVER_CROPLAND = 40
-WORLDCOVER_BUILT = 50
-WORLDCOVER_BARE = 60
-WORLDCOVER_WATER = 80
-WORLDCOVER_YEAR = 2021
-CORE_FRAC_RADIUS_M = 1000
-REDUCE_RESOLUTION_MAX_PIXELS = 1024
-
-# WDPA protection weights by IUCN category (spec §5.3); STATUS must be "Designated".
-WDPA_IUCN_FIELD = "IUCN_CAT"
-WDPA_STATUS_FIELD = "STATUS"
-WDPA_DESIGNATED = "Designated"
-WDPA_IUCN_PROTECTION_WEIGHTS = {
-    "Ia": 1.0,
-    "Ib": 1.0,
-    "II": 1.0,
-    "III": 0.8,
-    "IV": 0.8,
-    "V": 0.5,
-    "VI": 0.5,
-    "Not Reported": 0.6,
-    "Not Assigned": 0.6,
-    "Not Applicable": 0.6,
-}
-WDPA_STRICT_CATEGORIES = ("Ia", "Ib", "II")  # WDPA-strict auto-seeds
-WDPA_I_IV_CATEGORIES = ("Ia", "Ib", "II", "III", "IV")  # matrix protection = 2
-WDPA_RASTER_SCALE_M = 30
-WDPA_STRICT_MIN_SHARE = 0.5
-WDPA_STRICT_MIN_CELLS = 2
-WDPA_STRICT_MAX_SEED_CELLS = 20
-
-# Productivity windows (Trends.Earth-style).
-STATE_WINDOW_YEARS = 3
-TREND_WINDOW_YEARS = 15
-RECENT_LOSS_YEARS = 5
-EMBEDDING_FIRST_YEAR = 2017
-EMBEDDING_LATEST_YEAR = 2025
-EMBEDDING_REDUCE_SCALE_M = 100
-DYNAMIC_WORLD_FIRST_YEAR = 2018  # ranked-site DW context skipped before this end_year
-DYNAMIC_WORLD_CONTEXT_SCALE_M = 30
-DYNAMIC_WORLD_CONTEXT_BANDS = ["bare", "crops", "built"]
-CANOPY_HEIGHT_REDUCE_SCALE_M = 30
-FOREST_MIN_CANOPY_M = 5.0  # [L] forest integrity: canopy consistent with forest class
-VIIRS_REDUCE_SCALE_M = 500
-
-# Degraded workflow.
-DEGRADED_EXCLUDE_MAX_FRAC = (
-    0.5  # drop cells with >= this water (any cell) or built-up (coarse screen) fraction
-)
-# Degraded built-up filters on final candidate cells (not for degradation_type
-# 'settlement'). GBS focal sites hold no built structures, so a built-up cell is the
-# wrong 0% anchor; cropland stays acceptable. [L] defaults, set to tolerate scattered
-# smallholder homesteads and tracks (2026-11-09 review: at 0.01 the TGBS_ITF degraded
-# shortlist kept 2 of 34 farm cells; at 0.05, 13). A cell up to 5% built changes
-# cell-mean NDVI/NDMI little compared with the anchor gaps D1 selects on; the sprawl
-# cells the filter targets were 0.18-1.0 (TGBS_Ecosia). Field-check at the next
-# smallholder site.
-DEGRADED_MAX_BUILT_FRAC = 0.02  # ESA WorldCover (2021) built-up fraction
-DEGRADED_MAX_DW_BUILT = 0.05  # Dynamic World built-label share (dw_landuse family)
-DW_BUILT_LABEL = 6  # Dynamic World 'label' code for built
-# Degraded cropland gate (natural-cover pathways only, 2026-11-18 spec): a final cell
-# whose Dynamic World crop-label share (most frequent label over the state window,
-# dw_landuse family) exceeds this is gated out ('cropland'). [L]: matches the built-up
-# tolerance. Conversion pathways keep cropland (max_dw_crop=None).
-DEGRADED_MAX_DW_CROP = 0.05
-# Land-use classes the natural-cover cropland gate also removes ("converted" reason).
-CONVERTED_LANDUSE_CLASSES = ("converted", "persistent_modified")
-# 10 m Sentinel-2 anchor (s2_anchor family, 2026-11-18 spec): dry-window median NDVI,
-# NDMI and BSI in the baseline and state windows, for the D1 anchor constraint and the
-# natural-cover 'bare' ranking term. MODIS 250/500 m pixels mix a small focal site
-# with its surroundings (TGBS_Ecosia, 5.8 ha: the MODIS focal baseline sat above the
-# reference mean; on S2 the order was degraded < focal < reference).
-S2_ANCHOR_SCALE_M = 10
-S2_ANCHOR_FIRST_YEAR = 2019  # S2 L2A is global from Dec 2018; earlier -> MODIS fallback
-S2_ANCHOR_BANDS = (
-    "s2_ndvi_base",
-    "s2_ndmi_base",
-    "s2_bsi_base",
-    "s2_ndvi_state",
-    "s2_ndmi_state",
-    "s2_bsi_state",
-)
-ANCHOR_SENSORS = ("modis", "s2")
-
-# Dynamic World land-use history (dw_landuse family, 2026-11-09 robustness review).
-# One 30 m reduction of yearly DW label modes from DW_LANDUSE_FIRST_YEAR to end_year on
-# the final cells of each rung; both workflows read the same values. Thresholds below
-# are [L] tolerances applied in pandas, never part of the provenance key.
-DW_LANDUSE_FIRST_YEAR = 2019  # first year of the land-use history (as tested)
-DW_LANDUSE_SCALE_M = 30
-# Coarse reference screen (2026-11-14): the same land-use history on the Stage 2 coarse
-# survivors at 120 m (DW label is MODE-pyramided, so a 120 m pixel is the most frequent
-# 10 m label). Refinement is gated and ordered on it instead of the intactness weights.
-DW_COARSE_SCALE_M = 120
-DW_COARSE_BANDS = ("dwc_valid_share", "dwc_nat_share_all", "dwc_nat_share_all_but_one")
-# [L] A coarse cell is refined only if its persistently natural area is at least this
-# fraction of (fine-cell area x min_natural_persist). Below 1 to absorb the 120 m
-# approximation; it only has to rule out cells that cannot hold an eligible fine cell.
-COARSE_LANDUSE_MIN_AREA_FRACTION = 0.5
-DW_NATURAL_LABELS = (1, 2, 3, 5)  # trees, grass, flooded vegetation, shrub and scrub
-DW_MODIFIED_LABELS = (4, 6, 7)  # crops, built, bare
-DW_CROP_LABEL = 4
-LANDUSE_MIN_NATURAL_PERSIST = 0.8  # reference gate: persistent-natural cell share
-LANDUSE_MIN_MODIFIED_SHARE = 0.5  # converted / persistently modified cell share
-LANDUSE_MIN_VALID_SHARE = 0.5  # below this share with DW observations -> 'no_dw'
-LANDUSE_CLASSES = (
-    "persistent_natural",
-    "converted",
-    "persistent_modified",
-    "built",
-    "mixed",
-    "no_dw",
-)
-# Degradation pathways that convert land cover (absolute DW pathway test: modified at or
-# before the end of the baseline window). Pathways inside natural cover (overgrazing,
-# rangeland) keep the D2 signature gate and are not separated from references by class.
-CONVERSION_DEGRADATION_TYPES = frozenset(
-    {"generic", "cropland", "settlement", "mining", "bare_soil", "deforestation"}
-)
-# Pathways inside natural cover (2026-11-18 spec): the D2 signature gate, the
-# near-reference drop, the absolute cropland gate (DEGRADED_MAX_DW_CROP), a coarse
-# screen gated on natural area and, by default, the 10 m Sentinel-2 anchor.
-NATURAL_COVER_DEGRADATION_TYPES = frozenset(
-    {"natural_degradation", "overgrazing", "rangeland"}
-)
-PA_EXCLUDE_MIN_SHARE = 0.5  # exclude_protected: drop cells this share inside a PA
-# Degraded anchor (2026-11-07 amendment): the degraded site is the 0% end of the TGBS
-# reference = 100% / degraded = 0% rescale, so it must be at least as degraded as the
-# focal site in the baseline and current windows on these indices.
-ANCHOR_INDICES = ("ndvi", "ndmi")
-DEGRADED_BASELINE_WINDOW_YEARS = 3  # baseline = the 3 complete years before start
-MODIS_FIRST_FULL_YEAR = 2001  # first complete MOD13Q1 / MCD43A4 year
-PATHWAY_GATE_PCT = 0.5  # [L] min pct(signature_sim) for the pathway gate
-ANCHOR_REVIEW_PCT = 0.5  # [L] focal_baseline_pct above this -> anchor_check "review"
-# Rules-mode signature profiles: terms are (column, orientation), +1 = higher means
-# "more like this degradation type"; layers name the extra reductions a profile needs.
-DEGRADATION_TYPE_PROFILES: dict[str, dict[str, list]] = {
-    "mining": {
-        "terms": [("bare_frac", 1), ("natural_frac", -1), ("ndvi_state", -1)],
-        "layers": [],
-    },
-    "bare_soil": {
-        "terms": [("bare_frac", 1), ("natural_frac", -1), ("ndvi_state", -1)],
-        "layers": [],
-    },
-    "cropland": {"terms": [("crop_frac", 1)], "layers": []},
-    "deforestation": {
-        "terms": [("forest_loss_frac", 1), ("canopy_height_p50", -1)],
-        "layers": ["canopy"],
-    },
-    "overgrazing": {
-        "terms": [("rue_trend", -1), ("bare_frac", 1), ("natural_frac", -1)],
-        "layers": ["rue"],
-    },
-    "rangeland": {
-        "terms": [("rue_trend", -1), ("bare_frac", 1), ("natural_frac", -1)],
-        "layers": ["rue"],
-    },
-    "settlement": {
-        "terms": [("ghm", 1), ("built_frac", 1), ("viirs", 1)],
-        "layers": ["viirs"],
-    },
-    "generic": {
-        "terms": [
-            ("ndvi_state", -1),
-            ("ndmi_state", -1),
-            ("natural_frac", -1),
-            ("ghm", 1),
-        ],
-        "layers": [],
-    },
-    # Degradation inside natural cover with no named driver (2026-11-18 spec): the
-    # natural-cover counterpart of 'generic'. s2_bsi_state comes from the s2_anchor
-    # family (anchor_sensor='s2'); absent columns are skipped.
-    "natural_degradation": {
-        "terms": [("ndvi_state", -1), ("ndmi_state", -1), ("s2_bsi_state", 1)],
-        "layers": [],
-    },
-}
-
-# CER-K SOP selection-matrix thresholds ([L] defaults, reported in layer_register).
-SOP_MATRIX_THRESHOLDS = {
-    "integrity_loss_2": 0.01,  # loss since 2000 < 1% of cell for a 2
-    "integrity_loss_1": 0.05,  # loss since 2000 <= 5% for a 1
-    "recent_loss_frac": 0.005,  # recent (last 5 yr) loss fraction allowed
-    # Non-forest integrity 2 also needs the reference land-use gate and gHM below the
-    # moderate/high break of Kennedy et al. 2019 (low < 0.1, moderate 0.1-0.4, high
-    # 0.4-0.7, very high > 0.7). Absolute, so it never moves with the pool.
-    "integrity_max_ghm": 0.4,
-    "size_partial": 0.5,
-    "protection_share": 0.5,
-    "degraded_loss_2": 0.10,
-    "degraded_loss_1": 0.01,
-    "pathway_2": 0.75,
-    "pathway_1": 0.5,
-    # Elevation score 2 band: focal +/- this (or the focal p5-p95 range if wider); the
-    # Stage 1 gate (and score 1) stays at EnvelopeTolerances.elevation_tol_m (300 m).
-    # 200 m from 2026-11-18 (was 150 m, half the SOP tolerance): at TGBS_Ecosia a
-    # natural degraded candidate 166 m below the focal site scored 1 and failed
-    # mandatory_met. Project decision; field-check.
-    "elevation_band_m": 200.0,
-    "rainfall_band_frac": 0.125,
-}
-# intactness_flag "weak" when 1 - ghm is below this, i.e. gHM >= 0.4 (the integrity break)
-INTACTNESS_WEAK_NATURALNESS = 0.6
-INTACTNESS_WEAK_NATURAL_FRAC = 0.6
-ZERO_STAR_HIGH_PCT = 0.9
-ZERO_STAR_MODERATE_PCT = 0.75
-# Top-candidates file (2026-11-11 top-10 review): the best distinct eligible sites by
-# top_score = w * condition percentile (intactness / degradation) + (1 - w) * env_sim,
-# ties broken by rank_score, spaced like the shortlist. Equal weights are a choice. [L]
-TOP_CANDIDATES_N = 10
-TOP_CANDIDATES_CONDITION_WEIGHT = 0.5
-ZERO_STAR_MAX_PERFORMANCE = 0.5
-SPAN_ENV_COVERAGE_SD = 1.0  # env_coverage: focal samples within this RMS z-distance
 
 #################### BASELINE LAYER REGISTRY (eetools.workflows) ##########################
 # Metadata for every static baseline layer; workflows.BASELINE_LAYER_REGISTRY pairs it

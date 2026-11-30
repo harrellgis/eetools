@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.17.0] - 2026-11-30
 
 ### Removed
-- Site selection moved to tgbs_rs as `tgbs_rs.site_selection` (harrellgis/tgbs_rs#115). This includes `eetools.site_selection`, its constants, the condition diagnostics in `visualization.plots`, the `workflows` re-exports, the hand-off notebook, and the site-selection tests. Projects pinned to ≤0.16.x keep working until they repin. `eetools.sensors.assets` and the shared constants stay.
+- Site selection moved to tgbs_rs as `tgbs_rs.site_selection` (harrellgis/tgbs_rs#115). This includes `eetools.site_selection`, its constants (plus 8 unused site-selection defaults such as the stale `LANDUSE_MIN_NATURAL_PERSIST = 0.8`), the condition diagnostics in `visualization.plots`, the `workflows` re-exports, the hand-off notebook, and the site-selection tests. Projects pinned to ≤0.16.x keep working until they repin. `eetools.sensors.assets` and the shared constants stay.
 
 ## [0.16.2] - 2026-11-26
 

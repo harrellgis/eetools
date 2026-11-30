@@ -964,7 +964,7 @@ GCS_PREFIX_ALLOWED_CHARS = r"A-Za-z0-9._\-/"
 SEASON_WET: tuple[int, int] = (3, 5)  # Mar–May  (long rains)
 SEASON_DRY: tuple[int, int] = (7, 10)  # Jul–Oct  (boreal dry)
 
-#################### CHIRPS v3 PENTAD (site selection, P1) ##########################
+#################### CHIRPS v3 PENTAD ##########################
 # Same band name as the daily product, but units are mm per pentad (72 pentads/year).
 # Sums over a year or more equal the daily product to < 0.0001 mm (checked 2026-11-05),
 # so annual / multi-year totals request the pentad cadence at ~5x fewer image reads.
@@ -1254,29 +1254,9 @@ WRB_RELATED_GROUPS: dict[str, frozenset[int]] = {
     "10_permafrost": frozenset({8}),
 }
 
-# Shared constants used by tgbs_rs.site_selection.
-DEFAULT_TIER_DISTANCES_KM = (25.0, 50.0, 150.0)
-DEFAULT_SCREEN_CELL_M = 2000.0
+# Coast distance (also read by tgbs_rs site selection).
 COAST_DISTANCE_SCALE_M = 1000
 COAST_DISTANCE_MAX_M = 50_000  # coastal mode only matters within ~10-20 km
-
-# SOP envelope defaults (CER-K SOP; record what was used).
-SOP_ELEVATION_TOL_M = 300.0
-SOP_RAINFALL_TOL_FRAC = 0.25
-
-# Climate predictors are reduced once at coarse level and inherited by fine cells.
-CLIMATE_PREDICTORS = ["bio01", "bio04", "bio12", "bio15", "cwd", "aridity"]
-TERRAIN_SOIL_PREDICTORS = ["elevation", "slope", "tpi", "sand", "clay", "hand"]
-
-LANDUSE_MIN_NATURAL_PERSIST = 0.8  # reference gate: persistent-natural cell share
-LANDUSE_CLASSES = (
-    "persistent_natural",
-    "converted",
-    "persistent_modified",
-    "built",
-    "mixed",
-    "no_dw",
-)
 
 #################### BASELINE LAYER REGISTRY (eetools.workflows) ##########################
 # Metadata for every static baseline layer; workflows.BASELINE_LAYER_REGISTRY pairs it

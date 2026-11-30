@@ -640,8 +640,7 @@ examples/
 └── site_selection_handoff.ipynb   # site selection -> survey-sensor confirmation
 ```
 
-Per-subpackage conventions for contributors live in `CLAUDE.md` files (root,
-`sensors/`, `site_selection/`, `landtrendr/`).
+Contributor and agent conventions live in `AGENTS.md` (repo-wide) and `docs/subpackages/` (sensors, site_selection).
 
 ## Development
 

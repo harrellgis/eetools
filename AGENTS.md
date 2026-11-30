@@ -20,10 +20,10 @@ uv run --with pdoc pdoc eetools     # browsable API reference from docstrings
 - Releases: bump `__version__`, add a `CHANGELOG.md` entry, tag `vX.Y.Z`. Downstream repos repin by tag.
 
 ## Architecture
-Single package `eetools` under `src/`. Each subpackage has its own `CLAUDE.md` with its conventions. Read it before editing there:
-- `sensors/`: one module per sensor (`masking.py` + `preprocessing.py` → `get_<sensor>_collection`), with the deviations for SAR, pre-classified, vector and climatology products.
-- `landtrendr/`: method subpackage (loss-positive segmentation band, `DIST_DIR`).
-- `site_selection/`: TGBS reference/degraded site workflows. **Reduce once, score in Python**: only `predictors.py` touches EE.
+Single package `eetools` under `src/`. Two subpackages carry their own invariants. **Read the matching file before editing there:**
+- `sensors/` → [`docs/subpackages/sensors.md`](docs/subpackages/sensors.md): one module per sensor (`masking.py` + `preprocessing.py` → `get_<sensor>_collection`), the deviations for SAR, pre-classified, vector, climatology and static products, texture, the S2 cloud-mask choice, ECHOSAT.
+- `site_selection/` → [`docs/subpackages/site_selection.md`](docs/subpackages/site_selection.md): TGBS reference/degraded site workflows. **Reduce once, score in Python**: only `predictors.py` touches EE. Covers grids, screening tables, determinism, anchors, gates and exports.
+- `landtrendr/`: a method subpackage, not a sensor. It fuses the Landsat builders into a one-image-per-year, Roy-harmonised medoid series, runs `ee.Algorithms.TemporalSegmentation.LandTrendr`, and parses the array-image outputs. The segmentation band must be **loss-positive** (NBR/NDVI/NDMI × −1, tracked by `DIST_DIR`). Run-param defaults and Roy coefficients live in `constants.py`.
 
 ## Conventions that differ from the factory defaults
 - **All collection IDs, band names, band maps, scale factors, offsets and mask thresholds live in `constants.py`.** Never hardcode them in sensor modules. Each sensor's `*_BAND_MAP` (`{"nir": ..., "red": ...}`) drives the generic index functions, so indices stay sensor-agnostic.

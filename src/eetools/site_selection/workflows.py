@@ -3,7 +3,8 @@
 Reduce once, score on features, rank in Python: each Earth Engine reduction is pulled
 into ScreeningTables once, and every gate, MESS score, percentile, rank, thinning and
 spanning step then runs in pandas over those tables (zero EECU). See the 2026-11-05
-simplified spec (vault ``raw/notes/gee_utils``) for the design rationale.
+simplified spec for the design rationale, compiled in the vault note
+``raw/notes/eetools/gee_utils_implemented_2026-11-15.md``.
 """
 
 from __future__ import annotations

@@ -86,3 +86,7 @@ markers = [
     "ee: requires a live Earth Engine session (set EE_PROJECT to run; skipped otherwise)",
     "slow: hits real Earth Engine datasets over the network (implies ee)",
 ]
+
+[tool.factory]
+# software-factory gates: mirror CI (ee = live Earth Engine)
+test = "pytest -q -m 'not ee'"

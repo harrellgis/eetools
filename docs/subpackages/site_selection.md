@@ -1,4 +1,4 @@
-# site_selection/ — conventions
+# site_selection/ — conventions (read before editing src/eetools/site_selection/)
 
 `site_selection/` is a **workflow** subpackage: it proposes TGBS reference and degraded sites for a focal site (spec: the simplified site-selection spec of 2026-11-05, amended §0a by the 2026-11-07 degraded-anchor design review; both compiled in the vault note `$OBSIDIAN_VAULT/raw/notes/eetools/gee_utils_implemented_2026-11-15.md`, section "Site selection specs, design reviews and first implementation"). Design rule: **reduce once, score in Python.** Earth Engine is touched only by `predictors.py` (and the focal geometry read in `domain.load_focal_geometry`); everything in `domain`, `similarity` and `scoring` is pure pandas/numpy and unit-tested without credentials.
 

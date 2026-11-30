@@ -640,8 +640,7 @@ examples/
 └── site_selection_handoff.ipynb   # site selection -> survey-sensor confirmation
 ```
 
-Per-subpackage conventions for contributors live in `CLAUDE.md` files (root,
-`sensors/`, `site_selection/`, `landtrendr/`).
+Contributor and agent conventions live in `AGENTS.md` (repo-wide) and `docs/subpackages/` (sensors, site_selection).
 
 ## Development
 
@@ -650,6 +649,15 @@ uv run ruff check src/ tests/      # lint
 uv run black --check src/ tests/   # format check
 uv run mypy src/                   # type check
 uv run pytest                      # full test suite
+```
+
+### API reference
+
+Browse every public function's signature and docstring (Args/Returns) as HTML, generated from the code:
+
+```bash
+uv run --with pdoc pdoc eetools               # opens a local browser
+uv run --with pdoc pdoc eetools -o docs/api   # or write static HTML
 ```
 
 ### Testing

@@ -92,20 +92,22 @@ def _focal_profile() -> predictors.FocalProfile:
     )
 
 
-def _band_values(grid: pd.DataFrame) -> dict[str, float | pd.Series]:
+def _band_values(grid: pd.DataFrame, *, degraded: bool) -> dict[str, float | pd.Series]:
     cell = 31 * grid["ix"] + grid["iy"]
     quality = (cell % 997) / 997
+    # Give NDMI a different ordering so swapping deficit weights changes scores.
+    moisture = ((7 * cell) % 997) / 997
     natural = 0.92 + 0.06 * ((17 * cell) % 997) / 997
     persistence = natural.where(grid["ix"] % 3 != 0, 0.75)
     env = {
         name: ENV_CENTERS[name] * (0.86 + 0.28 * ((2 * i + 3) * cell % 997) / 997)
         for i, name in enumerate(constants.ENV_PREDICTORS)
     }
-    return {
+    values = {
         **env,
         "rain_mean_annual": env["bio12"],
         "ndvi_state": 0.5 + 0.1 * quality,
-        "ndmi_state": 0.25 + 0.1 * quality,
+        "ndmi_state": 0.25 + 0.1 * moisture,
         "ndvi_trend": -0.002 * quality,
         "nbr_trend": -0.002 * (1 - quality),
         "natural_frac": natural,
@@ -121,9 +123,34 @@ def _band_values(grid: pd.DataFrame) -> dict[str, float | pd.Series]:
         "wc_dw_nat_share_all": persistence - 0.01,
         "wc_dw_nat_share_all_but_one": persistence - 0.01,
     }
+    if degraded:
+        conversion_year = 2020 + 2 * (grid["iy"] % 4 == 0)
+        converted = 0.6 + 0.2 * quality
+        values.update(
+            {
+                "ndvi_base": 0.58 + 0.08 * (grid["ix"] % 5 == 0),
+                "ndmi_base": 0.32 + 0.07 * moisture,
+                "dw_nat_share_all": 1 - converted,
+                "dw_nat_share_all_but_one": 1 - converted,
+                "wc_dw_nat_share_all": 0.99 - converted,
+                "wc_dw_nat_share_all_but_one": 0.99 - converted,
+                "dw_crop_share": converted,
+                "dw_built_share": 0.0,
+                "dw_conversion_year": conversion_year,
+                **{
+                    f"dw_converted_by_{year}": converted.where(
+                        conversion_year <= year, 0.0
+                    )
+                    for year in range(2020, END_YEAR + 1)
+                },
+            }
+        )
+    return values
 
 
-def _screening_tables(focal_site: Polygon) -> _ScreeningTables:
+def _screening_tables(
+    focal_site: Polygon, *, degraded: bool = False
+) -> _ScreeningTables:
     grid, crs = _grid(focal_site)
     geometry = _GeometryStub()
     ctx = predictors.RunContext(
@@ -137,7 +164,7 @@ def _screening_tables(focal_site: Polygon) -> _ScreeningTables:
         asset_ids=ASSET_IDS,
     )
     families = predictors.families(ctx)
-    values = _band_values(grid)
+    values = _band_values(grid, degraded=degraded)
     columns = {}
     for name in (
         "stage1",
@@ -146,7 +173,7 @@ def _screening_tables(focal_site: Polygon) -> _ScreeningTables:
         "ndvi",
         "nbar",
         "fraction",
-        "dw_coarse",
+        *(("ndvi_base", "nbar_base") if degraded else ("dw_coarse",)),
         "dw_landuse",
     ):
         family = families[name]
@@ -229,4 +256,96 @@ def test_reference_golden(
     assert result.pool["gate_reason"].value_counts(dropna=False).to_dict() == {
         None: 9,
         "natural_persist": 8,
+    }
+
+
+# --------------------------------------------------------------------------- #
+# Degraded workflow                                                           #
+# --------------------------------------------------------------------------- #
+def test_degraded_golden(
+    _stub_earth_engine: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Pin the generic degraded shortlist and final pool gates."""
+    monkeypatch.setattr(
+        predictors,
+        "reduce_focal_anchor_state",
+        lambda _ctx: {
+            "ndvi_base": 0.62,
+            "ndvi_state": 0.59,
+            "ndmi_base": 0.38,
+            "ndmi_state": 0.34,
+        },
+    )
+    monkeypatch.setattr(
+        predictors,
+        "reduce_dw_context",
+        lambda _ctx, cells: pd.DataFrame(
+            {"dw_bare": 0.1, "dw_crops": 0.6, "dw_built": 0.0},
+            index=[*cells.index, "__focal__"],
+        ),
+    )
+    focal_site = _focal_geometry()
+    result = workflows.identify_degraded_sites(
+        focal_site,
+        screening=_screening_tables(focal_site, degraded=True),
+        degradation_type="generic",
+        signature_mode="rules",
+        project_start_year=2021,
+        end_year=END_YEAR,
+        screen_cell_m=SCREEN_CELL_M,
+        tier_distances_km=TIERS_KM,
+        n_candidates=5,
+    )
+    ranked = result.ranked
+    assert result.params["rung_reached"] == "T1-2 strict"
+    assert ranked.index.tolist() == [
+        "2500_103_3953",
+        "2500_103_3951",
+        "2500_103_3949",
+        "2500_99_3953",
+        "2500_99_3951",
+    ]
+    assert ranked["rank"].tolist() == [1, 2, 3, 4, 5]
+    assert ranked["degradation"].tolist() == pytest.approx(
+        [
+            0.5568181818181818,
+            0.5795454545454545,
+            0.6022727272727272,
+            0.48863636363636365,
+            0.5113636363636364,
+        ],
+        rel=1e-9,
+    )
+    assert ranked["degradation_pct"].tolist() == pytest.approx(
+        [
+            0.7777777777777778,
+            0.8888888888888888,
+            1.0,
+            0.4444444444444444,
+            0.5555555555555556,
+        ],
+        rel=1e-9,
+    )
+    assert ranked["rank_score"].tolist() == pytest.approx(
+        [
+            0.5568181818181818,
+            0.5473484848484848,
+            0.5353535353535352,
+            0.40719696969696967,
+            0.3693181818181818,
+        ],
+        rel=1e-9,
+    )
+    for column in ("below_baseline", "below_baseline_ndvi", "below_baseline_ndmi"):
+        assert ranked[column].tolist() == [True] * 5
+    assert ranked["pathway_gate"].tolist() == ["pass"] * 5
+    assert ranked["pathway_test"].tolist() == ["landuse"] * 5
+    assert ranked["pathway_example"].tolist() == [False] * 5
+    assert ranked["anchor_check"].tolist() == ["review"] * 5
+    assert ranked["dw_crops_focal"].tolist() == pytest.approx([0.6] * 5, rel=1e-9)
+    assert len(result.pool) == 21
+    assert result.pool["gate_reason"].value_counts(dropna=False).to_dict() == {
+        None: 10,
+        "below_baseline": 9,
+        "pathway": 2,
     }

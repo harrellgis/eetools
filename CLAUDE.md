@@ -6,19 +6,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Session Start — Load This Context
 
-At the start of every session, load context in this order:
+The Obsidian vault is at `$OBSIDIAN_VAULT` (never write an absolute vault path into this repo). If it is unset or missing, skip this. Load, in order:
 
-1. **Vault overview** — `C:\Users\harre\Repos\Obsidian\01_Work_Projects_Vault\context\agent-onboarding.md`
-2. **Coding conventions** — `C:\Users\harre\Repos\Obsidian\01_Work_Projects_Vault\context\conventions.md`
-3. **Tool references** — read the wiki pages for the sensors this repo wraps:
-   - `wiki/tools/google-earth-engine.md` (core API patterns and gotchas)
-   - `wiki/tools/sentinel-2-sr.md`, `wiki/tools/sentinel-2-cloud-probability.md`
-   - `wiki/tools/landsat-c2-sr.md`
-   - `wiki/tools/hls-hlsl30.md`, `wiki/tools/hls-hlss30.md`
-   - `wiki/tools/chirps.md`, `wiki/tools/dynamic-world.md`
-   - (all under `C:\Users\harre\Repos\Obsidian\01_Work_Projects_Vault\`)
-4. **Decisions registry** — `C:\Users\harre\Repos\Obsidian\01_Work_Projects_Vault\context\decisions-registry.md`
-5. **Tag cluster** — `C:\Users\harre\Repos\Obsidian\01_Work_Projects_Vault\context\tags.md` (read the **Optical EO & Cloud Masking** section only)
+1. `context/agent-onboarding.md` — vault overview.
+2. This repo's context file: `grep -rl "^repo: eetools$" "$OBSIDIAN_VAULT/context/projects"`.
+3. `context/decisions/eetools-decisions.md` — why the library's patterns exist.
+4. Only for the sensors a task touches: `context/tools-registry.md`, `context/datasets/*.md`, and wiki tool pages it links (e.g. `wiki/tools/google-earth-engine.md`, `wiki/tools/sentinel-2-sr.md`).
+
+Never read `raw/papers/` in the vault.
 
 ---
 
@@ -71,17 +66,19 @@ Single package `eetools` under `src/`. Per-sensor conventions live in `src/eetoo
 
 ## Write-back Protocol
 
-If you make a significant architectural decision during this session, create a stub in the vault's `raw/notes/` directory for the wiki agent to ingest:
+Bugs, gaps and feature ideas go to GitHub Issues on this repo (`gh issue create -R harrellgis/eetools`), not the vault.
+
+For an architecture-level **decision** (with real alternatives) or a **lesson** that applies across projects, write a stub to `$OBSIDIAN_VAULT/raw/notes/eetools/YYYY-MM-DD-short-title.md`:
 
 ```markdown
 ---
-repo: gee_utils
+repo: eetools
 date: YYYY-MM-DD
-type: decision | observation | bug | gap
-decision: one-sentence description
-rationale: why
+type: decision | lesson
+decision: one sentence: what was decided or learned
+rationale: one or two sentences: why, and what was rejected
 affected_files: src/eetools/...
 ---
 ```
 
-Path: `C:\Users\harre\Repos\Obsidian\01_Work_Projects_Vault\raw\notes\`
+No session logs. Never edit anything else in the vault, and never commit there.

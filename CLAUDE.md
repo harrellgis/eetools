@@ -75,7 +75,7 @@ If you make a significant architectural decision during this session, create a s
 
 ```markdown
 ---
-repo: gee_utils
+repo: eetools
 date: YYYY-MM-DD
 type: decision | observation | bug | gap
 decision: one-sentence description

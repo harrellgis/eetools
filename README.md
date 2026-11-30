@@ -50,9 +50,9 @@ uv sync
 To use `eetools` as a dependency in another project, install it directly:
 
 ```bash
-uv pip install -e /path/to/gee_utils      # editable
+uv pip install -e /path/to/eetools      # editable
 # or
-uv pip install git+https://github.com/harrellgis/gee_utils.git
+uv pip install git+https://github.com/harrellgis/eetools.git
 ```
 
 ### Optional dependencies
@@ -68,9 +68,9 @@ Extra features live behind [optional extras](https://packaging.python.org/en/lat
 uv sync --extra notebook
 
 # As a dependency in another project
-uv pip install -e "/path/to/gee_utils[notebook]"
+uv pip install -e "/path/to/eetools[notebook]"
 # or
-uv pip install "eetools[notebook] @ git+https://github.com/harrellgis/gee_utils.git"
+uv pip install "eetools[notebook] @ git+https://github.com/harrellgis/eetools.git"
 ```
 
 ## Authentication

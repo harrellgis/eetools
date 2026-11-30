@@ -22,7 +22,7 @@ dependencies = [
 ]
 
 [project.urls]
-Repository = "https://github.com/harrellgis/gee_utils"
+Repository = "https://github.com/harrellgis/eetools"
 
 [project.optional-dependencies]
 notebook = [

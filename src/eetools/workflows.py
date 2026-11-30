@@ -41,11 +41,6 @@ from eetools.sensors.hansen.preprocessing import (
 from eetools.sensors.human_modification.preprocessing import get_human_modification
 from eetools.sensors.isda.preprocessing import get_soil_carbon
 from eetools.sensors.soilgrids.preprocessing import get_soilgrids_wrb
-from eetools.site_selection.workflows import (  # noqa: F401 (re-exported entry points)
-    identify_degraded_sites,
-    identify_reference_sites,
-    result_to_feature_collection,
-)
 from eetools.vectors import get_sites_geometry
 from eetools.zonal import (
     check_region_pixel_coverage,

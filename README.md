@@ -6,8 +6,7 @@ behind a consistent API: build cloud- and water-masked image collections, append
 a harmonized set of spectral indices, reduce over time, export to Drive or Earth
 Engine assets, and summarize/visualize the results. On top of the sensor builders
 it provides temporal compositing, zonal statistics over site polygons, local
-vector-file loading, end-to-end site workflows, and automated selection of TGBS
-reference and degraded sites.
+vector-file loading, and end-to-end site workflows.
 
 Supported sources:
 
@@ -292,8 +291,7 @@ woody = woody_fraction_from_chm(
 )
 ```
 
-The asset is only used where you pass it. Site selection and every default call still
-read Meta v1.
+The asset is only used where you pass it. By default, calls still read Meta v1.
 
 ### Sites, zonal statistics, and workflows
 
@@ -410,135 +408,7 @@ task = export_scene_site_table(
 
 ### Reference and degraded site selection
 
-`eetools.site_selection` proposes rank-ordered TGBS **reference** sites (most intact
-first) and **degraded** (zero-star) sites (most degraded first) for a focal site. The
-criteria follow the TGBS Manual §2.5/§4.1–4.2 and the CER-K reference-site SOP. Both
-entry points are also importable from `eetools.workflows`.
-
-```python
-from eetools.site_selection import (
-    ScreeningTables,
-    export_proposed_sites,
-    export_site_selection,
-    identify_degraded_sites,
-    identify_reference_sites,
-    result_to_feature_collection,
-)
-
-ref = identify_reference_sites("boundaries/focal.gpkg", auto_seeds="wdpa_strict")
-deg = identify_degraded_sites(
-    "boundaries/focal.gpkg",
-    project_start_year=2023,       # signature baseline 2022; anchor window 2020-2022
-    screening=ref.screening,       # reuse the reference run's reductions
-    reference_result=ref,          # 100% value for focal_baseline_pct
-)
-
-ref.ranked                # GeoDataFrame: rank, role, rank_score, intactness, ...
-ref.pool                  # every final cell: pool_status, gate_reason, landuse_class;
-                          #   eligible cells also carry mandatory_met + SOP <criterion>_score
-ref.selection_matrix      # CER-K SOP 0/1/2 matrix with evidence and H/M/L confidence
-ref.layer_register        # SOP §7 layer and query register
-ref.top_candidates        # best 10 distinct eligible sites by condition + similarity, with
-                          #   condition flags and SOP status shown (never filtered); set
-                          #   top_candidates_n / top_candidates_condition_weight on the call
-ref.warnings              # ladder expansion, relaxed gates, fallbacks, ...
-
-ref.screening.to_parquet("outputs/screening")   # reload: ScreeningTables.from_parquet
-export_site_selection(ref, "outputs/tables", project="TGBS", site="ITF",
-                      vector_folder="outputs/vectors")
-# -> TGBS_ITF_reference_pool_<date>_v1.gpkg (slim: every final cell, with the shortlist
-#    and top-candidate columns), _reference_top10_... (the top candidates), plus the
-#    ranked (slim shortlist), selection-matrix and layer-register CSVs. Raw reduction
-#    statistics stay in the ScreeningTables parquet.
-export_proposed_sites(focal_gdf, [ref, deg], "outputs/vectors", project="TGBS", site="ITF")
-# -> TGBS_ITF_proposed_sites_<date>_v1.gpkg (focal + shortlist, with cell_id)
-```
-
-How it works:
-
-- **Hard filters.** Candidates must match the focal site's national vegetation class
-  (VECEA) and soil group (SoilGrids WRB), be within ±300 m elevation and ±25% rainfall
-  (SOP defaults), and share its HAND class and coastal setting. Outside VECEA or WRB
-  coverage the class gate falls back to PNV biome + RESOLVE ecoregion and the soil gate
-  to iSDA texture, at lower confidence.
-- **Environmental similarity.** MESS on condition-independent predictors (terrain,
-  climate, soil texture, HAND).
-- **Land-use history (absolute, shared by both workflows).** One Dynamic World
-  reduction per final cell gives the yearly label history from 2019 to `end_year`, and
-  each cell gets a `landuse_class`: `persistent_natural`, `converted` (with mean
-  conversion year), `persistent_modified`, `built`, `mixed` or `no_dw`. **Reference
-  cells must be persistently natural** (`tolerances.min_natural_persist`, default 0.9,
-  of the cell natural in every year of the history; `natural_persist_years="all_but_one"`
-  tolerates one off-year label).
-  The gate runs inside each search-ladder rung, before scoring, thinning and the stop
-  rule, so a thin gated pool widens the search. Natural cover on final cells is the
-  pixel-level agreement of WorldCover natural and Dynamic World persistent natural
-  (corrects cropland that WorldCover maps as shrub or grass).
-- **Condition.** Within the eligible cells, intactness or degradation from MODIS
-  NDVI/NDMI/NBR state and trends, a 250 m fraction image (natural cover, Hansen loss,
-  core area), gHM, Dynamic World natural persistence and WDPA. Intactness has no
-  greenness term by default (`ReferenceWeights.performance = moisture = 0`): references
-  set the 100% end of the index scales, and plantations are greener than natural
-  vegetation. It leans on all-years natural persistence (0.25) and low Hansen loss
-  since 2000 (0.15), with gHM at 0.10. Percentiles only order
-  cells; eligibility and the SOP integrity criterion are absolute: forest, riverine and
-  bamboo classes need median canopy height >= 5 m, other vegetation needs the land-use
-  gate and gHM < 0.4, so intact does not mean "more trees".
-- **Degraded sites are the 0% anchor** of the TGBS rescale (reference = 100%,
-  degraded = 0%), not look-alikes of the focal baseline. Fine cells go through
-  constrain → gate → rank:
-  - **anchor constraint:** on NDVI and NDMI, a candidate must be no healthier than the
-    focal site in the 3 years before `project_start_year`, and now no healthier than
-    the focal site was at either time (`below_baseline`);
-  - **pathway test:** for conversion pathways (`generic`, `cropland`, `settlement`,
-    `mining`, `bare_soil`, `deforestation`) at least half the cell must have been
-    converted (Dynamic World natural -> crops, built or bare) by the end of the baseline
-    window, or be persistently modified. Such cells can never be references. For
-    pathways inside natural cover (`overgrazing`, `rangeland`) the Satellite Embedding
-    similarity to the focal site's pre-project year (or a rule-based profile) must
-    reach `pathway_gate_pct`, and cells near the ranked references are dropped. The
-    signature never ranks;
-  - **no built-up land** (except for `degradation_type="settlement"`): WorldCover
-    built-up <= `max_built_frac` (0.02) and a Dynamic World built-label share <=
-    `max_dw_built` (0.05) on every final cell, before thinning. The limits tolerate
-    scattered smallholder homesteads; cropland stays acceptable;
-  - **ranking** on state + trajectory only. gHM pressure is scored only for
-    `settlement`, so the ranking does not favour peri-urban cells.
-
-  Each ranked site reports `focal_baseline_pct_ndvi` / `_ndmi` (where the focal
-  baseline falls on that site's 0–100% scale) and `anchor_check="review"` above
-  `anchor_review_pct`. Repeat the anchor check on the survey sensor before rescaling.
-- **Search order.** A coarse screening grid in the focal UTM zone is refined into
-  focal-sized cells. For references, the coarse cells to refine are chosen on Dynamic
-  World land-use persistence (120 m), not on the intactness weights: a cell is refined
-  only if it holds enough persistently natural area for an eligible fine cell. The
-  search widens through tiers (25 / 50 / 150 km) only when
-  too few eligible candidates pass, or (references) when a management unit (focal
-  class) has none. If the ladder is exhausted, the best gated-out cells fill the list
-  with `fallback=True` and their `gate_reason`. Reference shortlists are chosen to span
-  the focal site's environmental range.
-- **Top candidates.** Besides the shortlist, each result holds the 10 best distinct
-  eligible sites by `top_score`, the mean of the condition percentile (intactness or
-  degradation) and `env_sim`, ties broken by `rank_score` and spaced like the shortlist.
-  `proposed` flags the shortlisted ones. Use it to swap a proposed site that fails the
-  basemap or field check. It is exported as `<kind>_top10.gpkg`, and the pool also
-  carries `top_rank`, `top_score` and `proposed`.
-- **Earth Engine use.** Every reduction is memoised in `ScreeningTables`, and gating,
-  scoring and ranking run in pandas. Reusing the tables (in memory or from parquet)
-  costs no further EECU and gives identical results. Batches are sent in spatial
-  order and split automatically when Earth Engine reports "Object too large".
-
-VECEA and SoilGrids WRB are uploaded assets, not catalog datasets. Their IDs resolve as
-explicit argument → `EETOOLS_VECEA_ASSET` / `EETOOLS_SOILGRIDS_WRB_ASSET` environment
-variable → the default in `constants.py`. Pass `asset_overrides={"vecea": ...}` to use
-your own copy; `constants.VECEA_REPRODUCE_STEPS` explains how to rebuild VECEA (its
-licence terms are unresolved, so the default asset is private).
-
-Outputs are *proposed* sites for ecologist confirmation, not final designations.
-Confirm them with the survey sensor by passing `result_to_feature_collection(result)`
-to `run_site_timeseries` at the sensor's native scale.
-`examples/site_selection_handoff.ipynb` walks through this hand-off, the baseline vs
-end-year change terms, Dynamic World conversion pressure and the CHIRPS rain ratio.
+Site selection moved to tgbs_rs (`tgbs_rs.site_selection`) in eetools v0.17.0.
 
 ### Exports and uploads
 
@@ -628,19 +498,15 @@ src/eetools/
 ├── vectors.py        # local vector files -> ee.Geometry / site FeatureCollections
 ├── zonal.py          # region reductions, sampling, class areas, histograms
 ├── thresholding.py   # Otsu / edge-based Otsu adaptive thresholds
-├── workflows.py      # end-to-end site timeseries, baseline assessment, site-selection entry points
+├── workflows.py      # end-to-end site timeseries, baseline assessment
 ├── sensors/          # per-sensor masking.py + preprocessing.py, plus indices.py,
 │                     #   masking.py (shared helpers), texture.py, and assets.py
 │                     #   (uploaded-asset ID resolution and pre-flight checks)
-├── site_selection/   # TGBS reference/degraded site selection: domain, predictors,
-│                     #   similarity, scoring, types, workflows
 ├── landtrendr/       # LandTrendr temporal-segmentation method (collection/segmentation/outputs)
 └── visualization/    # plots.py, tables.py, vis_params.py
-examples/
-└── site_selection_handoff.ipynb   # site selection -> survey-sensor confirmation
 ```
 
-Contributor and agent conventions live in `AGENTS.md` (repo-wide) and `docs/subpackages/` (sensors, site_selection).
+Contributor and agent conventions live in `AGENTS.md` (repo-wide) and `docs/subpackages/` (sensors).
 
 ## Development
 

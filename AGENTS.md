@@ -12,6 +12,7 @@ uv run pytest -q -m "not ee"        # pure/mock tests: what CI runs
 EE_PROJECT=<project> uv run pytest  # adds live EE tests (ask first: spends EECU)
 uv run pytest -m "not slow"         # synthetic EE tests, skips real-dataset hits
 factory-check                       # CI gates + bloat checks
+uv run --with pdoc pdoc eetools     # browsable API reference from docstrings
 ```
 - Earth Engine is authenticated once per machine (`earthengine authenticate`). In code, call `eetools.initialize(project=...)` before any EE operation. Functions that need the project read it via `get_project()` and accept a `project_id` override.
 - Test markers: unmarked = pure/mock. `ee` = real `ee.*` graph-building, mostly on synthetic `ee.Image.constant` images checked against hand-computed values. `slow` = real datasets. The `ee_session` fixture (`tests/conftest.py`) initialises from `EE_PROJECT` / `GOOGLE_CLOUD_PROJECT` and skips (never fails) without a session.
@@ -28,6 +29,7 @@ Single package `eetools` under `src/`. Each subpackage has its own `CLAUDE.md` w
 - **All collection IDs, band names, band maps, scale factors, offsets and mask thresholds live in `constants.py`.** Never hardcode them in sensor modules. Each sensor's `*_BAND_MAP` (`{"nir": ..., "red": ...}`) drives the generic index functions, so indices stay sensor-agnostic.
 - Index functions in `indices.py` are generic (explicit band-name arguments). Add new indices there, then wire them into `calc_indices` / `calc_veg_indices`.
 - Water masks: `build_non_water_mask` uses fixed spectral thresholds. For a per-scene split of a bimodal band, use `thresholding.edge_otsu_threshold` (Canny defaults are in the band's units; set `fallback` per index).
+- Public functions keep Google-style `Args:`/`Returns:` (the factory format: one line per parameter, no essay). Existing longer docstrings are trimmed when a function is next edited, not in bulk.
 - Export filenames come from per-image date/year properties: preserve `system:time_start` via `copyProperties` in every new map function.
 
 ## Earth Engine conventions

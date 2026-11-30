@@ -652,6 +652,15 @@ uv run mypy src/                   # type check
 uv run pytest                      # full test suite
 ```
 
+### API reference
+
+Browse every public function's signature and docstring (Args/Returns) as HTML, generated from the code:
+
+```bash
+uv run --with pdoc pdoc eetools               # opens a local browser
+uv run --with pdoc pdoc eetools -o docs/api   # or write static HTML
+```
+
 ### Testing
 
 Tests are split by pytest marker:

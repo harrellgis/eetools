@@ -8,11 +8,13 @@ import pandas as pd
 import pytest
 from shapely.geometry import Polygon, box
 
+# Package paths: the only lines to change when this test moves with site_selection.
+CONSTANTS = "eetools.constants"
 SS = "eetools.site_selection"
-constants = import_module(f"{SS.rsplit('.', 1)[0]}.constants")
+constants = import_module(CONSTANTS)
 domain = import_module(f"{SS}.domain")
 predictors = import_module(f"{SS}.predictors")
-types = import_module(f"{SS}.types")
+ss_types = import_module(f"{SS}.types")
 workflows = import_module(f"{SS}.workflows")
 
 END_YEAR = 2024
@@ -42,14 +44,13 @@ ENV_CENTERS = {
 # --------------------------------------------------------------------------- #
 # Synthetic reductions                                                        #
 # --------------------------------------------------------------------------- #
-class _ScreeningTables(types.ScreeningTables):
-    def check_key(self, key: dict[str, Any]) -> None:
-        """Accept prefilled synthetic tables with an empty provenance key."""
+class _ScreeningTables(ss_types.ScreeningTables):
+    def check_key(self, _key: dict[str, Any]) -> None:
+        return None
 
 
 class _GeometryStub:
     def buffer(self, *_args: object, **_kwargs: object) -> "_GeometryStub":
-        """Return the placeholder for the buffered geometry."""
         return self
 
 
@@ -197,6 +198,11 @@ def _screening_tables(
     )
 
 
+def _gate_counts(pool: pd.DataFrame) -> dict[str, int]:
+    reasons = pool["gate_reason"]
+    return {"eligible": int(reasons.isna().sum()), **reasons.value_counts().to_dict()}
+
+
 @pytest.fixture
 def _stub_earth_engine(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(workflows, "check_required_assets", lambda _: ASSET_IDS.copy())
@@ -253,10 +259,7 @@ def test_reference_golden(
         )
     assert ranked["mandatory_met"].tolist() == expected["mandatory_met"].tolist()
     assert len(result.pool) == 17
-    assert result.pool["gate_reason"].value_counts(dropna=False).to_dict() == {
-        None: 9,
-        "natural_persist": 8,
-    }
+    assert _gate_counts(result.pool) == {"eligible": 9, "natural_persist": 8}
 
 
 # --------------------------------------------------------------------------- #
@@ -344,8 +347,8 @@ def test_degraded_golden(
     assert ranked["anchor_check"].tolist() == ["review"] * 5
     assert ranked["dw_crops_focal"].tolist() == pytest.approx([0.6] * 5, rel=1e-9)
     assert len(result.pool) == 21
-    assert result.pool["gate_reason"].value_counts(dropna=False).to_dict() == {
-        None: 10,
+    assert _gate_counts(result.pool) == {
+        "eligible": 10,
         "below_baseline": 9,
         "pathway": 2,
     }

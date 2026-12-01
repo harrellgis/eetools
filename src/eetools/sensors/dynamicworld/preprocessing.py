@@ -33,30 +33,23 @@ def get_dynamic_world_collection(
     start_date: ee.Date,
     end_date: ee.Date,
     cover_types: list[int] | None = None,
+    *,
+    validate: bool = True,
 ) -> ee.ImageCollection:
-    """Build a Dynamic World LULC collection over the AOI, optionally limited to cover types.
-
-    Dynamic World is a per-Sentinel-2-acquisition product (10 m, cloud masking built in),
-    carrying nine class-probability bands plus an integer ``label`` argmax band. No extra
-    cloud masking or indexing is applied. Note the ``label`` band is unstable per
-    acquisition — composite the probability bands (e.g. ``.mean()``) for stable LULC or
-    landscape metrics rather than relying on a single ``label`` image.
-
-    When ``cover_types`` is provided, each image is masked to only those ``label`` classes
-    (across all bands), so the returned collection contains only the requested land-cover
-    types; when None, all classes are kept.
+    """Build a Dynamic World land-cover collection over the AOI.
 
     Args:
         aoi: Area of interest as ee.Geometry.
         start_date: Collection start date as ee.Date.
         end_date: Collection end date as ee.Date.
-        cover_types: Optional non-empty list of Dynamic World class integers (0-8) to keep; pixels of any other class are masked. None keeps all classes. See constants.DW_CLASSES for the code-to-name mapping.
+        cover_types: Non-empty list of class codes (see DW_CLASSES) to retain across all bands. None keeps all classes.
+        validate: Check the date range against available imagery with Earth Engine requests.
 
     Returns:
-        ee.ImageCollection of Dynamic World images filtered to the AOI and date range, masked to ``cover_types`` when provided.
+        Dynamic World images filtered by AOI and date and optionally masked by cover type.
 
     Raises:
-        ValueError: If cover_types is an empty list or contains codes outside 0-8, or if the date range falls outside the available data extent.
+        ValueError: If cover_types is empty or invalid, or if validate is True and the dates fall outside the record.
     """
     if cover_types is not None:
         if len(cover_types) == 0:
@@ -71,7 +64,8 @@ def get_dynamic_world_collection(
                 f"valid codes are {sorted(DW_CLASSES)}."
             )
 
-    validate_dynamic_world_date_range(aoi, start_date, end_date)
+    if validate:
+        validate_dynamic_world_date_range(aoi, start_date, end_date)
 
     col = (
         ee.ImageCollection(DW_COLLECTION)

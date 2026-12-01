@@ -4,7 +4,11 @@ cover_types validation raises before any Earth Engine call, so those checks are 
 The cover-type mask is checked on constant images; the real-collection builder is slow.
 """
 
+from unittest.mock import Mock, patch
+
 import pytest
+
+from eetools.sensors.dynamicworld import preprocessing as dynamicworld
 
 
 # --------------------------------------------------------------------------- #
@@ -26,6 +30,23 @@ def test_get_dynamic_world_collection_rejects_invalid_cover_types():
         get_dynamic_world_collection(
             aoi=None, start_date=None, end_date=None, cover_types=[1, 9]
         )
+
+
+@pytest.mark.parametrize("validate", [True, False], ids=["default", "disabled"])
+def test_get_dynamic_world_collection_validate_flag(validate: bool) -> None:
+    aoi, start_date, end_date = Mock(), Mock(), Mock()
+    with (
+        patch.object(dynamicworld, "ee"),
+        patch.object(dynamicworld, "validate_dynamic_world_date_range") as validator,
+    ):
+        if validate:
+            dynamicworld.get_dynamic_world_collection(aoi, start_date, end_date)
+            validator.assert_called_once_with(aoi, start_date, end_date)
+        else:
+            dynamicworld.get_dynamic_world_collection(
+                aoi, start_date, end_date, validate=False
+            )
+            validator.assert_not_called()
 
 
 # --------------------------------------------------------------------------- #

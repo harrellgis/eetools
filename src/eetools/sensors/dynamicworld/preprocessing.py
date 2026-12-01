@@ -38,11 +38,14 @@ def get_dynamic_world_collection(
 ) -> ee.ImageCollection:
     """Build a Dynamic World land-cover collection over the AOI.
 
+    The per-image ``label`` band is unstable; composite the probability bands (e.g.
+    ``.mean()``) for stable land cover.
+
     Args:
         aoi: Area of interest as ee.Geometry.
         start_date: Collection start date as ee.Date.
         end_date: Collection end date as ee.Date.
-        cover_types: Non-empty list of class codes (see DW_CLASSES) to retain across all bands. None keeps all classes.
+        cover_types: Non-empty list of class codes (see DW_CLASSES); pixels whose label is not listed are masked in all bands. None keeps all classes.
         validate: Check the date range against available imagery with Earth Engine requests.
 
     Returns:

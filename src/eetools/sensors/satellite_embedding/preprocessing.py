@@ -1,29 +1,36 @@
+from typing import cast
+
 import ee
 
 from eetools.constants import SATELLITE_EMBEDDING_COLLECTION
-from eetools.utils import validate_collection_date_range
+from eetools.utils import validate_collection_year_range
 
 
 def validate_satellite_embedding_date_range(
     aoi: ee.Geometry, start_date: ee.Date, end_date: ee.Date
 ) -> None:
-    """Validate that the requested date window overlaps available Google Satellite
-    Embedding V1 imagery over the AOI.
+    """Validate the calendar years covered by a Satellite Embedding date window.
 
     Args:
-        aoi: Area of interest as ee.Geometry.
-        start_date: Requested start date as ee.Date.
-        end_date: Requested end date as ee.Date.
+        aoi: Area over which to check imagery availability.
+        start_date: Inclusive start of the date window.
+        end_date: Exclusive end, so January 1 of the next year is valid for the latest year.
 
-    Returns:
-        None. Raises ValueError if the date range falls outside the available Satellite Embedding data extent.
+    Raises:
+        ValueError: If the requested years are reversed or fall outside the record.
     """
-    validate_collection_date_range(
-        collection_id=SATELLITE_EMBEDDING_COLLECTION,
-        aoi=aoi,
-        start_date=start_date,
-        end_date=end_date,
-        sensor_label="Satellite Embedding imagery",
+    start_year, end_year = cast(
+        list[int],
+        ee.List(
+            [start_date.get("year"), end_date.advance(-1, "day").get("year")]
+        ).getInfo(),
+    )
+    validate_collection_year_range(
+        SATELLITE_EMBEDDING_COLLECTION,
+        aoi,
+        start_year,
+        end_year,
+        "Satellite Embedding imagery",
     )
 
 
@@ -31,42 +38,28 @@ def get_satellite_embedding_collection(
     aoi: ee.Geometry,
     start_date: str | ee.Date,
     end_date: str | ee.Date,
+    *,
+    validate: bool = True,
 ) -> ee.ImageCollection:
     """Build a Google Satellite Embedding V1 collection over the AOI and date range.
 
-    Satellite Embedding is an annual, analysis-ready product from the AlphaEarth
-    Foundations model: each 10 m pixel is a 64-dimensional unit-length embedding vector
-    (bands ``A00``–``A63``) summarizing one calendar year of multi-sensor surface
-    trajectories. It is a foundation-model *output*, not spectral data, so unlike the
-    optical sensors this builder applies **no** scale factor, cloud/water masking, or
-    spectral indexing — the full 64-band stack is returned as-is.
-
-    Because the cadence is annual (``system:time_start`` = Jan 1), a date window of
-    ``[YYYY-01-01, (YYYY+1)-01-01)`` yields that single year's image(s) over the AOI.
-    Each image is generated in its own local UTM zone (``UTM_ZONE`` property); for an AOI
-    spanning multiple zones the collection contains one image per intersecting tile, which
-    must be reprojected to a common CRS before stacking.
-
-    The 64 bands collectively define one coordinate and are not independently
-    interpretable — feed the whole stack to classifiers/clustering, and never compute
-    per-band indices or select a subset for analysis (selecting three bands is valid only
-    for RGB visualization).
-
     Args:
-        aoi: Area of interest as ee.Geometry; used to filter the collection by bounds.
-        start_date: Collection start date as a string (e.g. '2023-01-01') or ee.Date.
-        end_date: Collection end date (exclusive) as a string or ee.Date.
+        aoi: Area used to filter the collection by bounds.
+        start_date: Inclusive start. Use January 1 to include that year's images.
+        end_date: Exclusive end. Use January 1 of the following year for a whole-year window.
+        validate: Check calendar years against the available imagery before building the collection.
 
     Returns:
-        ee.ImageCollection of 64-band (``A00``–``A63``) annual embedding images filtered to the AOI and date range, from the GOOGLE/SATELLITE_EMBEDDING/V1/ANNUAL dataset.
+        Annual 64-band (``A00``–``A63``) embedding images filtered to the AOI and date range.
 
     Raises:
-        ValueError: If the date range is invalid or falls outside the available Satellite Embedding data extent over the AOI.
+        ValueError: If validation is enabled and the requested years are invalid for the AOI.
     """
     start = ee.Date(start_date)
     end = ee.Date(end_date)
 
-    validate_satellite_embedding_date_range(aoi, start, end)
+    if validate:
+        validate_satellite_embedding_date_range(aoi, start, end)
 
     return (
         ee.ImageCollection(SATELLITE_EMBEDDING_COLLECTION)

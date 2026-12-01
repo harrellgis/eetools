@@ -4,7 +4,12 @@ The band-list constant is pure Python; ``embedding_similarity`` builds a server-
 graph and is checked on synthetic constant images; the real-collection builder is slow.
 """
 
+from unittest.mock import Mock, patch
+
 import pytest
+
+from eetools.constants import SATELLITE_EMBEDDING_COLLECTION
+from eetools.sensors.satellite_embedding import preprocessing as embedding
 
 
 # --------------------------------------------------------------------------- #
@@ -17,6 +22,60 @@ def test_satellite_embedding_bands_are_a00_to_a63():
     assert SATELLITE_EMBEDDING_BANDS[0] == "A00"
     assert SATELLITE_EMBEDDING_BANDS[9] == "A09"
     assert SATELLITE_EMBEDDING_BANDS[-1] == "A63"
+
+
+@pytest.mark.parametrize("kwargs", [{}, {"validate": True}, {"validate": False}])
+def test_get_satellite_embedding_collection_validate_flag(
+    kwargs: dict[str, bool],
+) -> None:
+    aoi = Mock()
+    with (
+        patch.object(embedding, "ee") as mock_ee,
+        patch.object(embedding, "validate_satellite_embedding_date_range") as validate,
+    ):
+        start, end = Mock(), Mock()
+        mock_ee.Date.side_effect = [start, end]
+        embedding.get_satellite_embedding_collection(
+            aoi, "2025-01-01", "2026-01-01", **kwargs
+        )
+    if kwargs.get("validate", True):
+        validate.assert_called_once_with(aoi, start, end)
+    else:
+        validate.assert_not_called()
+
+
+@pytest.mark.parametrize("first_year, last_year", [(2025, 2025), (2023, 2025)])
+def test_embedding_validator_checks_years(first_year: int, last_year: int) -> None:
+    aoi, start, end = Mock(), Mock(), Mock()
+    with (
+        patch.object(embedding, "ee") as mock_ee,
+        patch.object(embedding, "validate_collection_year_range") as validate,
+    ):
+        mock_ee.List.return_value.getInfo.return_value = [0, 1, first_year, last_year]
+        embedding.validate_satellite_embedding_date_range(aoi, start, end)
+
+    end.advance.assert_called_once_with(-1, "millisecond")
+    validate.assert_called_once_with(
+        SATELLITE_EMBEDDING_COLLECTION,
+        aoi,
+        first_year,
+        last_year,
+        "Satellite Embedding imagery",
+    )
+
+
+@pytest.mark.parametrize("start_ms, end_ms", [(2, 1), (1, 1)])
+def test_embedding_validator_rejects_non_increasing_window(
+    start_ms: int, end_ms: int
+) -> None:
+    with (
+        patch.object(embedding, "ee") as mock_ee,
+        patch.object(embedding, "validate_collection_year_range") as validate,
+    ):
+        mock_ee.List.return_value.getInfo.return_value = [start_ms, end_ms, 2024, 2024]
+        with pytest.raises(ValueError, match="start_date must be earlier"):
+            embedding.validate_satellite_embedding_date_range(Mock(), Mock(), Mock())
+    validate.assert_not_called()
 
 
 # --------------------------------------------------------------------------- #

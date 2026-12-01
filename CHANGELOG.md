@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `validate` keyword (default `True`) on `get_dynamic_world_collection` and `get_satellite_embedding_collection`. `validate=False` skips the eager date check and its ~9 `getInfo` round trips, for callers that already checked their window (#131).
+
+### Fixed
+- **Satellite Embedding rejected the latest year.** Images are stamped 1 January, so the date check refused `[Y-01-01, Y+1-01-01)` for the newest year. `validate_satellite_embedding_date_range` now compares calendar years (end exclusive) via `validate_collection_year_range`. A mid-year window inside a valid year now passes and returns an empty collection (#131).
+
 ## [0.17.0] - 2026-11-30
 
 ### Removed

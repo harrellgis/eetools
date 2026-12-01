@@ -6,10 +6,10 @@ import seaborn as sns
 
 def add_year_shading(
     ax,
-    dry_start: str = "2023-05-01",
-    dry_end: str = "2023-09-30",
-    wet_start: str = "2025-01-01",
-    wet_end: str = "2025-06-30",
+    dry_start: str,
+    dry_end: str,
+    wet_start: str,
+    wet_end: str,
     dry_label: str = "Dry year",
     wet_label: str = "Wet year",
     alpha: float = 0.12,
@@ -18,10 +18,10 @@ def add_year_shading(
 
     Args:
         ax: matplotlib Axes object to annotate.
-        dry_start: Start date of the dry shading window as an ISO string (default '2023-05-01').
-        dry_end: End date of the dry shading window as an ISO string (default '2023-09-30').
-        wet_start: Start date of the wet shading window as an ISO string (default '2025-01-01').
-        wet_end: End date of the wet shading window as an ISO string (default '2025-06-30').
+        dry_start: Start date of the dry shading window as an ISO string.
+        dry_end: End date of the dry shading window as an ISO string.
+        wet_start: Start date of the wet shading window as an ISO string.
+        wet_end: End date of the wet shading window as an ISO string.
         dry_label: Legend label for the dry shading band (default 'Dry year').
         wet_label: Legend label for the wet shading band (default 'Wet year').
         alpha: Opacity of the shading bands (default 0.12).
@@ -42,19 +42,19 @@ def add_year_shading(
 
 def add_year_markers(
     ax,
-    dry_date: str = "2023-01-01",
-    wet_date: str = "2025-01-01",
-    dry_label: str = "2023 dry year",
-    wet_label: str = "2025 wet year",
+    dry_date: str,
+    wet_date: str,
+    dry_label: str = "Dry year",
+    wet_label: str = "Wet year",
 ):
     """Add vertical dashed markers for dry and wet reference years to a matplotlib axis.
 
     Args:
         ax: matplotlib Axes object to annotate.
-        dry_date: Date string for the dry-year marker line (default '2023-01-01').
-        wet_date: Date string for the wet-year marker line (default '2025-01-01').
-        dry_label: Text label placed at the dry-year marker (default '2023 dry year').
-        wet_label: Text label placed at the wet-year marker (default '2025 wet year').
+        dry_date: Date string for the dry-year marker line.
+        wet_date: Date string for the wet-year marker line.
+        dry_label: Text label placed at the dry-year marker (default 'Dry year').
+        wet_label: Text label placed at the wet-year marker (default 'Wet year').
 
     Returns:
         matplotlib Axes object with dry and wet vertical dashed lines and text annotations added.

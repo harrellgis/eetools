@@ -26,7 +26,7 @@ Single package `eetools` under `src/`. Two subpackages carry their own invariant
 
 ## Conventions that differ from the factory defaults
 - **All collection IDs, band names, band maps, scale factors, offsets and mask thresholds live in `constants.py`.** Never hardcode them in sensor modules. Each sensor's `*_BAND_MAP` (`{"nir": ..., "red": ...}`) drives the generic index functions, so indices stay sensor-agnostic.
-- Index functions in `indices.py` are generic (explicit band-name arguments). Add new indices there, then wire them into `calc_indices` / `calc_veg_indices`.
+- Add new indices as generic functions in `sensors/indices.py` and register them in `INDEX_REGISTRY` with a domain. `calc_indices` resolves indices by name or domain.
 - Water masks: `build_non_water_mask` uses fixed spectral thresholds. For a per-scene split of a bimodal band, use `thresholding.edge_otsu_threshold` (Canny defaults are in the band's units; set `fallback` per index).
 - Public functions keep Google-style `Args:`/`Returns:` (the factory format: one line per parameter, no essay). Existing longer docstrings are trimmed when a function is next edited, not in bulk.
 - Export filenames come from per-image date/year properties: preserve `system:time_start` via `copyProperties` in every new map function.

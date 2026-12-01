@@ -1,5 +1,4 @@
 import math
-import warnings
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Literal, cast
@@ -346,40 +345,24 @@ def build_baseline_layers(
     clip: bool = False,
     *,
     chm_asset: str | None = None,
-    aoi: ee.Geometry | None = None,
 ) -> dict[str, ee.Image]:
     """Build static baseline layers from the registry over a region.
 
-    Each layer comes from its ``BASELINE_LAYER_REGISTRY`` builder: terrain, canopy
-    height, land cover, soil carbon, biodiversity intactness and Hansen
-    forest-change by default, plus the opt-in ``forest_lossyear``,
-    ``soilgrids_wrb`` and ``human_modification``. Layers are unclipped unless
-    ``clip=True``; pass the study extent (e.g. bbox of all sites + buffer) as the
-    export region instead. See :func:`run_baseline_assessment` for the full
-    build -> summarize -> export workflow.
+    Layers are unclipped unless ``clip=True``; pass the study extent as the export region.
+    See :func:`run_baseline_assessment` for the full build -> summarize -> export workflow.
 
     Args:
         region: Region the layers are built for (and clipped to when ``clip=True``).
         layers: Registry keys to build; defaults to the nine ``BASELINE_LAYER_NAMES`` (dem, slope, hillshade, canopy_height, land_cover, soil_carbon, bii_all, forest_2000, forest_loss).
         clip: Clip every layer to ``region`` (default False; before 0.7.1 layers were always clipped).
         chm_asset: EE ID of the canopy height image or collection for the ``canopy_height`` layer (e.g. a project's CHMv2 clip); None (default) keeps Meta v1. Pass the same ID to ``baseline_layer_register`` so the register names it.
-        aoi: Deprecated alias for ``region``.
 
     Returns:
         dict mapping each requested layer name to a single-band ee.Image.
 
     Raises:
-        ValueError: If a layer name is unknown, both ``region`` and ``aoi`` are given, or neither is given while ``clip=True``.
+        ValueError: If a layer name is unknown or ``region`` is missing when ``clip=True``.
     """
-    if aoi is not None:
-        if region is not None:
-            raise ValueError("Pass region, not both region and aoi.")
-        warnings.warn(
-            "build_baseline_layers(aoi=...) is deprecated; use region=.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        region = aoi
     if clip and region is None:
         raise ValueError("clip=True needs a region.")
     out: dict[str, ee.Image] = {}
@@ -492,7 +475,6 @@ def export_baseline_layers(
     prefix: str | None = None,
     skip_existing: bool = True,
     start: bool = True,
-    aoi: ee.Geometry | None = None,
 ) -> dict[str, Any]:
     """Export baseline layers, one GeoTIFF per layer, to Drive or Cloud Storage.
 
@@ -520,7 +502,6 @@ def export_baseline_layers(
         prefix: Object prefix (required for ``dest="gcs"``).
         skip_existing: ``dest="gcs"`` only: skip layers whose tif already exists.
         start: ``dest="gcs"`` only: start the tasks (Drive tasks always start).
-        aoi: Deprecated alias for ``region``.
 
     Returns:
         dict mapping each exported layer name to its ee.batch.Task (``None`` for a skipped GCS layer).
@@ -528,15 +509,6 @@ def export_baseline_layers(
     Raises:
         ValueError: If a layer is missing from ``layers``, has no scale (not in the registry or ``scale_dict``), ``dest`` is unknown, a destination argument is missing, or ``dest="gcs"`` is used with EPSG:4326.
     """
-    if aoi is not None:
-        if region is not None:
-            raise ValueError("Pass region, not both region and aoi.")
-        warnings.warn(
-            "export_baseline_layers(aoi=...) is deprecated; use region=.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        region = aoi
     if region is None:
         raise ValueError("region is required.")
     names = list(layers) if layer_names is None else list(layer_names)

@@ -117,6 +117,7 @@ S2_BAND_MAP = {
 }
 S2_SCALE_FACTOR = 0.0001
 S2_SCALE = 10
+S2_SCL_WATER_CLASS = 6  # Sentinel-2 L2A scene classification
 
 # Sentinel-2 cloud masking parameters
 CLOUD_FILTER = 50  # % max CLOUDY_PIXEL_PERCENTAGE per image
@@ -522,7 +523,7 @@ ECHOSAT_SOURCE_BANDS: tuple[str, ...] = ("b1", "b2", "b3", "b4", "b5", "b6", "b7
 ECHOSAT_SCALE_FACTOR = 0.01  # cm -> m
 ECHOSAT_SCALE_M = 10
 ECHOSAT_BAND_TEMPLATE = "canopy_height_{year}"
-ESA_WC_WATER_CLASS = 80
+ESA_WC_WATER_CLASS = ESA_CLASS_MAP["permanent_water_bodies"]
 # Woody fraction from a CHM (woody_fraction_from_chm): share of each output pixel
 # covered by canopy >= h m, per height threshold. Bands woody_frac_h<label>, with
 # label "2" for 2 m and "2p5" for 2.5 m, plus chm_valid_frac.

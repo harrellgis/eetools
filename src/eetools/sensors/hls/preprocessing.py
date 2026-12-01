@@ -2,8 +2,11 @@ import ee
 
 from eetools.constants import (
     HLS_BAND_MAP,
+    HLS_COMMON_BANDS,
     HLS_L30_COLLECTION,
+    HLS_L30_SOURCE_BANDS,
     HLS_S30_COLLECTION,
+    HLS_S30_SOURCE_BANDS,
 )
 from eetools.sensors.hls.masking import (
     apply_water_mask,
@@ -89,8 +92,8 @@ def harmonize_hls_l30_bands(image: ee.Image) -> ee.Image:
     source = image
     image = select_base_bands(
         source,
-        input_bands=["B2", "B3", "B4", "B5", "B6", "B7"],
-        output_bands=["BLUE", "GREEN", "RED", "NIR", "SWIR1", "SWIR2"],
+        input_bands=HLS_L30_SOURCE_BANDS,
+        output_bands=HLS_COMMON_BANDS,
     )
     return ee.Image(image.copyProperties(source, ["system:time_start", "system:index"]))
 
@@ -108,8 +111,8 @@ def harmonize_hls_s30_bands(image: ee.Image) -> ee.Image:
     source = image
     image = select_base_bands(
         source,
-        input_bands=["B2", "B3", "B4", "B8A", "B11", "B12"],
-        output_bands=["BLUE", "GREEN", "RED", "NIR", "SWIR1", "SWIR2"],
+        input_bands=HLS_S30_SOURCE_BANDS,
+        output_bands=HLS_COMMON_BANDS,
     )
     return ee.Image(image.copyProperties(source, ["system:time_start", "system:index"]))
 

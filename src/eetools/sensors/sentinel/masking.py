@@ -29,6 +29,8 @@ from eetools.constants import (
     S2_CLOUD_PROB_COLLECTION,
     S2_CLOUD_SCORE_PLUS_COLLECTION,
     S2_DEFAULT_CLOUD_MASK,
+    S2_SCALE_FACTOR,
+    S2_SCL_WATER_CLASS,
     S2_SR_COLLECTION,
 )
 from eetools.sensors import masking as _masking
@@ -228,8 +230,10 @@ def add_cld_shdw_mask(image: ee.Image) -> ee.Image:
     cld_prb = ee.Image(image.get("s2cloudless")).select("probability")
     is_cloud = cld_prb.gt(CLD_PRB_THRESH)
 
-    not_water = image.select("SCL").neq(6)
-    dark_pixels = image.select("B8").multiply(0.0001).lt(NIR_DRK_THRESH).And(not_water)
+    not_water = image.select("SCL").neq(S2_SCL_WATER_CLASS)
+    dark_pixels = (
+        image.select("B8").multiply(S2_SCALE_FACTOR).lt(NIR_DRK_THRESH).And(not_water)
+    )
 
     shadow_azimuth_deg = ee.Number(90).subtract(
         ee.Number(image.get("MEAN_SOLAR_AZIMUTH_ANGLE"))

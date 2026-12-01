@@ -251,7 +251,7 @@ def export_total_rainfall_table(
     temporal_scale: str,
     export_folder: str,
     reducer: ee.Reducer | None = None,
-    scale: int = 5566,
+    scale: int = CHIRPS_NATIVE_SCALE_M,
     file_prefix: str | None = None,
 ) -> ee.FeatureCollection:
     """Compute total CHIRPS rainfall per period over an AOI and export it as a CSV table.

@@ -428,7 +428,7 @@ def summarize_collection_histograms(
     max_value: float,
     steps: int,
     scale: float,
-    max_pixels: float = 1e13,
+    max_pixels: float = DEFAULT_MAX_PIXELS,
     name_field: str = "site_name",
 ) -> list[dict]:
     """Compute a fixed-bin histogram of pixel values for each image in an

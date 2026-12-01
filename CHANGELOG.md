@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-01
+
 ### Added
 - `validate` keyword (default `True`) on `get_dynamic_world_collection` and `get_satellite_embedding_collection`. `validate=False` skips the eager date check and its ~9 `getInfo` round trips, for callers that already checked their window (#131).
 

@@ -15,6 +15,7 @@ import ee
 
 from eetools._config import get_project
 from eetools.constants import (
+    DEFAULT_MAX_PIXELS,
     EE_DESCRIPTION_ALLOWED_CHARS,
     EE_DESCRIPTION_MAX_LENGTH,
     EE_TASK_DEAD_STATES,
@@ -78,7 +79,7 @@ def export_image_to_drive(
     Returns:
         ee.batch.Task. Starts the export task and returns the running task object.
     """
-    no_data_value = -9999
+    no_data_value = GCS_EXPORT_NODATA["float32"]
     image = image.unmask(no_data_value, sameFootprint=False)
 
     task = ee.batch.Export.image.toDrive(
@@ -89,7 +90,7 @@ def export_image_to_drive(
         region=aoi,
         scale=scale,
         crs=crs,
-        maxPixels=int(1e13),
+        maxPixels=int(DEFAULT_MAX_PIXELS),
         formatOptions={"noData": no_data_value},
     )
 
@@ -311,7 +312,7 @@ def export_image_to_asset(
         assetId=asset_id,
         region=aoi,
         scale=scale,
-        maxPixels=int(1e13),
+        maxPixels=int(DEFAULT_MAX_PIXELS),
         crs=crs,
     )
     task.start()

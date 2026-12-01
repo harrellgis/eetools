@@ -3,6 +3,8 @@ from typing import cast
 
 import ee
 
+from eetools.constants import DEFAULT_MAX_PIXELS
+
 # --------------------------------------------------------------------------- #
 # Private helpers                                                              #
 # --------------------------------------------------------------------------- #
@@ -278,7 +280,7 @@ def get_collection_min_max(
     collection: ee.ImageCollection,
     band_name: str,
     scale: int,
-    max_pixels: float = 1e13,
+    max_pixels: float = DEFAULT_MAX_PIXELS,
 ) -> tuple[float, float]:
     """Get the approximate global min and max of a band across all images in an
     ee.ImageCollection.
@@ -318,7 +320,7 @@ def get_collection_min_max(
 
 
 def get_image_min_max(
-    image: ee.Image, band_name: str, scale: int, max_pixels: float = 1e13
+    image: ee.Image, band_name: str, scale: int, max_pixels: float = DEFAULT_MAX_PIXELS
 ) -> tuple[float, float]:
     """Get the approximate min and max for a single band of an ee.Image.
 

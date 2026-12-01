@@ -1,6 +1,11 @@
 import ee
 
-from eetools.constants import ESA_BAND, ESA_WC_COLLECTION
+from eetools.constants import (
+    ESA_BAND,
+    ESA_CLASS_MAP,
+    ESA_WC_COLLECTION,
+    ESA_WC_WATER_CLASS,
+)
 
 
 def get_land_cover(
@@ -40,7 +45,11 @@ def get_esa_land_mask() -> ee.Image:
         ee.Image with a single 'land_mask' band where 1 = land (excludes class 50 built-up and class 80 water).
     """
     esa_wc = ee.ImageCollection(ESA_WC_COLLECTION).mosaic().select(ESA_BAND)
-    land_mask = esa_wc.neq(50).And(esa_wc.neq(80)).rename("land_mask")
+    land_mask = (
+        esa_wc.neq(ESA_CLASS_MAP["built_up"])
+        .And(esa_wc.neq(ESA_WC_WATER_CLASS))
+        .rename("land_mask")
+    )
     return land_mask
 
 

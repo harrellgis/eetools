@@ -5,6 +5,7 @@ from eetools.constants import (
     CS_PLUS_BAND,
     CS_PLUS_THRESH,
     S2_BAND_MAP,
+    S2_BANDS,
     S2_DEFAULT_CLOUD_MASK,
     S2_SCALE_FACTOR,
     S2_SCENE_PROPERTIES,
@@ -61,23 +62,9 @@ def process_s2_image(
         ee.Image with scaled reflectance bands and appended index bands, preserving system:time_start and ``S2_SCENE_PROPERTIES``.
     """
     source = image
-    image = select_base_bands(
-        source,
-        input_bands=[
-            "B1",
-            "B2",
-            "B3",
-            "B4",
-            "B5",
-            "B6",
-            "B7",
-            "B8",
-            "B8A",
-            "B11",
-            "B12",
-            "SCL",
-        ],
-    ).multiply(S2_SCALE_FACTOR)
+    image = select_base_bands(source, input_bands=[*S2_BANDS, "SCL"]).multiply(
+        S2_SCALE_FACTOR
+    )
 
     image = calc_indices(
         image=image, band_map=S2_BAND_MAP, indices=indices, domains=domains

@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - `export_site_collections_to_drive` now defaults `file_suffix` to `None` (filenames `<site>_<date>`).
   Pass `file_suffix="dw_woody_cover"` to keep the previous names (#116).
-- `add_year_shading` and `add_year_markers` now require dates. Labels default to "Dry year" and "Wet year" (#121).
+- `add_year_shading` and `add_year_markers` now require dates. Labels default to "Dry year" and "Wet year" (markers were "2023 dry year" / "2025 wet year") (#121).
 
 ### Removed
 - Unused `dist_dir` parameter from `get_fitted_stack` (#121).

@@ -353,7 +353,7 @@ def build_baseline_layers(
 
     Args:
         region: Region the layers are built for (and clipped to when ``clip=True``).
-        layers: Registry keys to build; defaults to the nine ``BASELINE_LAYER_NAMES`` (dem, slope, hillshade, canopy_height, land_cover, soil_carbon, bii_all, forest_2000, forest_loss).
+        layers: Registry keys to build; defaults to the nine ``BASELINE_LAYER_NAMES`` (dem, slope, hillshade, canopy_height, land_cover, soil_carbon, bii_all, forest_2000, forest_loss); opt-in extras are ``BASELINE_EXTRA_LAYER_NAMES``.
         clip: Clip every layer to ``region`` (default False; before 0.7.1 layers were always clipped).
         chm_asset: EE ID of the canopy height image or collection for the ``canopy_height`` layer (e.g. a project's CHMv2 clip); None (default) keeps Meta v1. Pass the same ID to ``baseline_layer_register`` so the register names it.
 

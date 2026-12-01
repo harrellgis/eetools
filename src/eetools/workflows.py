@@ -49,6 +49,41 @@ from eetools.zonal import (
 )
 
 
+def _reduce_and_export(
+    collection: ee.ImageCollection,
+    sites_fc: ee.FeatureCollection,
+    bands: list[str],
+    scale: int,
+    reducers: ee.Reducer | None,
+    image_properties: list[str] | None,
+    tile_scale: int,
+    min_pixels_per_region: float | None,
+    export_folder: str,
+    file_prefix: str,
+) -> ee.FeatureCollection:
+    """Check site coverage, reduce composites per site, and export stats to Drive."""
+    if min_pixels_per_region is not None:
+        check_region_pixel_coverage(
+            sites_fc, scale, min_pixels_per_region, stacklevel=4
+        )
+    stats_fc = image_collection_to_region_stats_fc(
+        collection,
+        sites_fc,
+        bands,
+        scale,
+        reducers,
+        image_properties,
+        tile_scale,
+    )
+    export_table_to_drive(
+        collection=stats_fc,
+        description=file_prefix,
+        folder=export_folder,
+        fileNamePrefix=file_prefix,
+    )
+    return stats_fc
+
+
 def run_site_timeseries(
     sites_fc: ee.FeatureCollection,
     collection_builder: Callable[
@@ -156,11 +191,7 @@ def run_site_timeseries(
     composites = build_period_composites(
         collection, bands, start_date, end_date, temporal_scale, composite_stat
     )
-    if min_pixels_per_region is not None:
-        check_region_pixel_coverage(
-            sites_fc, scale, min_pixels_per_region, stacklevel=3
-        )
-    stats_fc = image_collection_to_region_stats_fc(
+    return _reduce_and_export(
         composites,
         sites_fc,
         bands,
@@ -168,14 +199,10 @@ def run_site_timeseries(
         reducers,
         image_properties,
         tile_scale,
+        min_pixels_per_region,
+        export_folder,
+        file_prefix,
     )
-    export_table_to_drive(
-        collection=stats_fc,
-        description=file_prefix,
-        folder=export_folder,
-        fileNamePrefix=file_prefix,
-    )
-    return stats_fc
 
 
 # --------------------------------------------------------------------------- #
@@ -752,11 +779,7 @@ def run_seasonal_site_timeseries(
         season_name,
         composite_stat,
     )
-    if min_pixels_per_region is not None:
-        check_region_pixel_coverage(
-            sites_fc, scale, min_pixels_per_region, stacklevel=3
-        )
-    stats_fc = image_collection_to_region_stats_fc(
+    return _reduce_and_export(
         composites,
         sites_fc,
         bands,
@@ -764,11 +787,7 @@ def run_seasonal_site_timeseries(
         reducers,
         image_properties,
         tile_scale,
+        min_pixels_per_region,
+        export_folder,
+        file_prefix,
     )
-    export_table_to_drive(
-        collection=stats_fc,
-        description=file_prefix,
-        folder=export_folder,
-        fileNamePrefix=file_prefix,
-    )
-    return stats_fc

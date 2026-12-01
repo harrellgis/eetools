@@ -7,11 +7,19 @@ wrapper builds the right export request and starts the task, with no side
 effects.
 """
 
+from collections.abc import Iterator
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from eetools import io
+
+
+@pytest.fixture(autouse=True)
+def clear_gcs_client_cache() -> Iterator[None]:
+    io._gcs_client.cache_clear()
+    yield
+    io._gcs_client.cache_clear()
 
 
 @pytest.fixture
@@ -116,17 +124,16 @@ def test_export_image_to_asset_uses_explicit_project(mock_ee):
     task.start.assert_called_once()
 
 
-def test_export_image_to_asset_falls_back_to_configured_project(mock_ee):
-    # When project_id is None the function consults get_project(); patch the
-    # name as imported into the io module.
-    with patch.object(io, "get_project", return_value="configured-project") as gp:
+@pytest.mark.usefixtures("mock_ee")
+def test_export_image_to_asset_does_not_lookup_project() -> None:
+    with patch.object(io, "get_project") as gp:
         io.export_image_to_asset(
             image=MagicMock(),
             aoi="AOI",
             asset_id="projects/p/assets/foo",
             description="d",
         )
-    gp.assert_called_once()
+    gp.assert_not_called()
 
 
 def test_export_table_to_drive_builds_request(mock_ee):
@@ -173,6 +180,14 @@ def test_image_export_suffix_falls_back_to_index(mock_ee):
     image = MagicMock()
     image.toDictionary.return_value.getInfo.return_value = {"date": None, "year": None}
     assert io._image_export_suffix(image, index=7) == "007"
+
+
+def test_image_export_suffix_fetches_only_fallback_without_date_property() -> None:
+    image = MagicMock()
+    image.toDictionary.return_value.getInfo.return_value = {"year": 2024}
+
+    assert io._image_export_suffix(image, 0, date_property=None) == "2024"
+    image.toDictionary.assert_called_once_with(["year"])
 
 
 def test_export_image_collection_to_drive_one_task_per_image(mock_ee):
@@ -262,6 +277,18 @@ def test_export_site_collections_delegates_per_site(mock_ee):
     assert first_call.kwargs["file_prefix"] == "site_a"
 
 
+def test_export_site_collections_defaults_to_no_suffix() -> None:
+    with patch.object(io, "export_image_collection_to_drive") as export_col:
+        io.export_site_collections_to_drive(
+            site_collections={"site_a": {"collection": "col_a", "aoi": "aoi_a"}},
+            folder="folder",
+            scale=10,
+        )
+
+    assert export_col.call_args.kwargs["file_suffix"] is None
+    assert export_col.call_args.kwargs["description_prefix"] == "site_a"
+
+
 def test_check_ee_task_status_returns_matching_task(mock_ee):
     task = MagicMock()
     task.id = "TASK123"
@@ -286,6 +313,15 @@ def mock_storage():
     """Patch ``eetools.io.storage`` with a MagicMock for the duration of a test."""
     with patch.object(io, "storage") as mock:
         yield mock
+
+
+def test_gcs_client_reuses_client_for_project(
+    mock_ee: MagicMock, mock_storage: MagicMock
+) -> None:
+    assert io._gcs_client("p") is io._gcs_client("p")
+    mock_storage.Client.assert_called_once_with(
+        project="p", credentials=mock_ee.data.get_persistent_credentials.return_value
+    )
 
 
 def test_upload_geotiff_to_asset_rejects_non_tif(mock_ee, mock_storage, tmp_path):

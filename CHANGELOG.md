@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- `export_site_collections_to_drive` now defaults `file_suffix` to `None` (filenames `<site>_<date>`).
+  Pass `file_suffix="dw_woody_cover"` to keep the previous names (#116).
+
 ## [0.18.0] - 2026-12-01
 
 ### Added

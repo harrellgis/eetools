@@ -1,4 +1,5 @@
 import fnmatch
+import functools
 import hashlib
 import json
 import logging
@@ -141,11 +142,16 @@ def export_image_list_to_drive(
 def _image_export_suffix(
     image: ee.Image,
     index: int,
-    date_property: str = "date",
+    date_property: str | None = "date",
     fallback_property: str = "year",
 ) -> str:
-    props = cast(dict, image.toDictionary([date_property, fallback_property]).getInfo())
-    if props.get(date_property) is not None:
+    props_to_get = (
+        [fallback_property]
+        if date_property is None
+        else [date_property, fallback_property]
+    )
+    props = cast(dict, image.toDictionary(props_to_get).getInfo())
+    if date_property is not None and props.get(date_property) is not None:
         return str(props[date_property]).replace(":", "-")
     if props.get(fallback_property) is not None:
         return str(props[fallback_property])
@@ -197,19 +203,7 @@ def export_image_collection_to_drive(
     for i in range(n):
         image = ee.Image(images.get(i))
 
-        props_to_get = (
-            [fallback_property]
-            if date_property is None
-            else [date_property, fallback_property]
-        )
-        props = cast(dict, image.toDictionary(props_to_get).getInfo())
-
-        if date_property is not None and props.get(date_property) is not None:
-            suffix = str(props[date_property]).replace(":", "-")
-        elif props.get(fallback_property) is not None:
-            suffix = str(props[fallback_property])
-        else:
-            suffix = f"{i:03d}"
+        suffix = _image_export_suffix(image, i, date_property, fallback_property)
 
         description = f"{description_prefix or file_prefix}_{suffix}"
         prefix = (
@@ -241,7 +235,7 @@ def export_site_collections_to_drive(
     sort_property: str = "system:time_start",
     date_property: str = "date",
     fallback_property: str = "year",
-    file_suffix: str = "dw_woody_cover",
+    file_suffix: str | None = None,
 ) -> dict[str, list]:
     """Export one ImageCollection per site from a site dictionary to Google Drive.
 
@@ -254,7 +248,7 @@ def export_site_collections_to_drive(
         sort_property: Image property used to sort each collection before export.
         date_property: Image property used to build per-image filename suffixes.
         fallback_property: Property used when date_property is absent (default year).
-        file_suffix: String appended after the per-image suffix in every exported filename.
+        file_suffix: Optional string appended after the per-image suffix in each filename.
 
     Returns:
         dict mapping each site_id to its list of started ee.batch.Task objects.
@@ -271,7 +265,9 @@ def export_site_collections_to_drive(
             crs=crs,
             band_names=band_names,
             sort_property=sort_property,
-            description_prefix=f"{site_id}_{file_suffix}",
+            description_prefix=(
+                site_id if file_suffix is None else f"{site_id}_{file_suffix}"
+            ),
             date_property=date_property,
             fallback_property=fallback_property,
             file_suffix=file_suffix,
@@ -298,14 +294,11 @@ def export_image_to_asset(
         description: Human-readable task description shown in the EE task manager.
         scale: Output pixel size in metres (default 10).
         crs: Optional coordinate reference system; EE uses the image's native CRS if None.
-        project_id: GEE project ID; falls back to the globally configured project if None.
+        project_id: Unused, kept for compatibility.
 
     Returns:
         None. Starts an EE batch asset-export task and prints the initial task status.
     """
-    if project_id is None:
-        project_id = get_project()
-
     task = ee.batch.Export.image.toAsset(
         image=image,
         description=description,
@@ -377,6 +370,7 @@ def check_ee_task_status(task_id: str) -> dict | None:
     return None
 
 
+@functools.cache
 def _gcs_client(project_id: str | None) -> Any:
     """Build a Cloud Storage client on EE's own persistent credentials.
 

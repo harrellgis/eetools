@@ -13,6 +13,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 import eetools.workflows as workflows
+import eetools.zonal as zonal
 
 # --------------------------------------------------------------------------- #
 # run_site_timeseries
@@ -68,7 +69,7 @@ def test_run_site_timeseries_wires_collaborators_and_returns_stats():
         mock_composites, mock_sites, ["NDVI", "EVI"], 30, None, None, 4
     )
     # region size checked against the chosen scale before reducing
-    check_px.assert_called_once_with(mock_sites, 30, 4, stacklevel=3)
+    check_px.assert_called_once_with(mock_sites, 30, 4, stacklevel=4)
     # export started with correct folder and prefix
     export_table.assert_called_once_with(
         collection=mock_stats,
@@ -113,7 +114,7 @@ def test_run_site_timeseries_passes_through_optional_kwargs():
     reduce_fc.assert_called_once_with(
         "composites", mock_sites, ["NDVI"], 10, mock_reducer, ["year", "date"], 2
     )
-    check_px.assert_called_once_with(mock_sites, 10, 9, stacklevel=3)
+    check_px.assert_called_once_with(mock_sites, 10, 9, stacklevel=4)
 
 
 def _run_site_timeseries_minimal(**kwargs):
@@ -163,6 +164,35 @@ def test_run_site_timeseries_skips_pixel_check_when_disabled():
         _run_site_timeseries_minimal(scale=30, min_pixels_per_region=None)
 
     check_px.assert_not_called()
+
+
+def test_run_site_timeseries_warns_at_call_site() -> None:
+    mock_sites = MagicMock(spec=zonal.ee.FeatureCollection)
+
+    with (
+        patch.object(workflows, "get_sites_geometry", return_value="aoi"),
+        patch.object(workflows, "build_period_composites", return_value="composites"),
+        patch.object(workflows, "image_collection_to_region_stats_fc"),
+        patch.object(workflows, "export_table_to_drive"),
+        patch.object(zonal.ee, "Dictionary") as dictionary,
+        pytest.warns(UserWarning, match="cover fewer than") as warnings,
+    ):
+        dictionary.return_value.getInfo.return_value = {
+            "areas": [100.0],
+            "names": ["small site"],
+        }
+        workflows.run_site_timeseries(
+            sites_fc=mock_sites,
+            collection_builder=MagicMock(return_value="col"),
+            bands=["NDVI"],
+            start_date="2021-01-01",
+            end_date="2022-01-01",
+            export_folder="f",
+            file_prefix="p",
+            scale=30,
+        )
+
+    assert warnings[0].filename == __file__
 
 
 def test_run_site_timeseries_rejects_bad_composite_stat():
@@ -237,7 +267,7 @@ def test_run_seasonal_site_timeseries_wires_collaborators_and_returns_stats():
     reduce_fc.assert_called_once_with(
         mock_composites, mock_sites, ["NDVI", "NBR"], 30, None, None, 4
     )
-    check_px.assert_called_once_with(mock_sites, 30, 4, stacklevel=3)
+    check_px.assert_called_once_with(mock_sites, 30, 4, stacklevel=4)
     export_table.assert_called_once_with(
         collection=mock_stats,
         description="wet_season",

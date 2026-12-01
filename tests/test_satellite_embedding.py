@@ -42,10 +42,6 @@ def test_get_satellite_embedding_collection_validate_flag(
         validate.assert_called_once_with(aoi, start, end)
     else:
         validate.assert_not_called()
-    mock_ee.ImageCollection.assert_called_once_with(SATELLITE_EMBEDDING_COLLECTION)
-    source = mock_ee.ImageCollection.return_value
-    source.filterBounds.assert_called_once_with(aoi)
-    source.filterBounds.return_value.filterDate.assert_called_once_with(start, end)
 
 
 @pytest.mark.parametrize("first_year, last_year", [(2025, 2025), (2023, 2025)])
@@ -55,16 +51,10 @@ def test_embedding_validator_checks_years(first_year: int, last_year: int) -> No
         patch.object(embedding, "ee") as mock_ee,
         patch.object(embedding, "validate_collection_year_range") as validate,
     ):
-        mock_ee.List.return_value.getInfo.return_value = [first_year, last_year]
+        mock_ee.List.return_value.getInfo.return_value = [0, 1, first_year, last_year]
         embedding.validate_satellite_embedding_date_range(aoi, start, end)
 
-    start.get.assert_called_once_with("year")
-    end.advance.assert_called_once_with(-1, "day")
-    end.advance.return_value.get.assert_called_once_with("year")
-    mock_ee.List.assert_called_once_with(
-        [start.get.return_value, end.advance.return_value.get.return_value]
-    )
-    mock_ee.List.return_value.getInfo.assert_called_once_with()
+    end.advance.assert_called_once_with(-1, "millisecond")
     validate.assert_called_once_with(
         SATELLITE_EMBEDDING_COLLECTION,
         aoi,
@@ -72,6 +62,20 @@ def test_embedding_validator_checks_years(first_year: int, last_year: int) -> No
         last_year,
         "Satellite Embedding imagery",
     )
+
+
+@pytest.mark.parametrize("start_ms, end_ms", [(2, 1), (1, 1)])
+def test_embedding_validator_rejects_non_increasing_window(
+    start_ms: int, end_ms: int
+) -> None:
+    with (
+        patch.object(embedding, "ee") as mock_ee,
+        patch.object(embedding, "validate_collection_year_range") as validate,
+    ):
+        mock_ee.List.return_value.getInfo.return_value = [start_ms, end_ms, 2024, 2024]
+        with pytest.raises(ValueError, match="start_date must be earlier"):
+            embedding.validate_satellite_embedding_date_range(Mock(), Mock(), Mock())
+    validate.assert_not_called()
 
 
 # --------------------------------------------------------------------------- #

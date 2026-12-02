@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `hansen.get_tree_cover_mask` accepts `aoi=None` for an unclipped mask (#120).
+- `utils.validate_year_order` and `utils.set_year` (#120).
 - `utils.db_to_linear` and `utils.linear_to_db` preserve band names and acquisition time. `sentinel1.timescan.db_to_linear` re-exports the shared helper (#119).
 - `palsar2_scansar_composite(..., linear=True)` returns backscatter in linear power (closes #74).
 - `utils.validate_season_months` and `utils.get_season_window` (#119).

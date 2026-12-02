@@ -1,9 +1,5 @@
-"""LandTrendr annual spectral-temporal segmentation for Landsat (LT-GEE).
-
-A method subpackage (not a sensor): build a one-image-per-year, multi-sensor harmonized
-medoid collection, run ``ee.Algorithms.TemporalSegmentation.LandTrendr``, and unpack the
-array-image outputs into change maps, fitted annual stacks, and per-segment attributes.
-"""
+"""Build annual Roy-harmonized Landsat medoids, run Earth Engine LandTrendr, and unpack change maps, fitted stacks, and segments.
+Roy coefficients and LandTrendr run defaults come from constants.py."""
 
 from eetools.landtrendr.collection import (
     build_annual_composite,

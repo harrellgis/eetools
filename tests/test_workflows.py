@@ -371,16 +371,14 @@ def test_build_baseline_layers_subset_and_clip(mock_builders):
     assert layers["dem"] is images["dem"].clip.return_value
 
 
-def test_build_baseline_layers_errors_and_deprecated_aoi(mock_builders):
+@pytest.mark.usefixtures("mock_builders")
+def test_build_baseline_layers_errors() -> None:
     with pytest.raises(ValueError, match="Unknown baseline layer"):
         workflows.build_baseline_layers("REGION", layers=["vecea"])
     with pytest.raises(ValueError, match="needs a region"):
         workflows.build_baseline_layers(clip=True)
-    with pytest.raises(ValueError, match="not both"):
-        workflows.build_baseline_layers("REGION", aoi="AOI")
-    with pytest.warns(DeprecationWarning, match="region"):
-        layers = workflows.build_baseline_layers(aoi="AOI", layers=["dem"])
-    assert list(layers) == ["dem"]
+    with pytest.raises(TypeError, match="unexpected keyword argument 'aoi'"):
+        workflows.build_baseline_layers(aoi="AOI")
 
 
 def test_registry_builders_wire_sensor_loaders():
@@ -700,12 +698,14 @@ def test_export_baseline_layers_destination_errors(kwargs, match):
     export_drive.assert_not_called()
 
 
-def test_export_baseline_layers_deprecated_aoi_keyword():
-    with patch.object(workflows, "export_image_list_to_drive", return_value=["t"]):
-        with pytest.warns(DeprecationWarning, match="region"):
-            workflows.export_baseline_layers(
-                _mock_layers(["dem"]), aoi="AOI", export_folder="folder"
-            )
+def test_export_baseline_layers_region_errors() -> None:
+    with (
+        patch.object(workflows, "export_image_list_to_drive"),
+        pytest.raises(TypeError, match="unexpected keyword argument 'aoi'"),
+    ):
+        workflows.export_baseline_layers(
+            _mock_layers(["dem"]), aoi="AOI", export_folder="f"
+        )
     with pytest.raises(ValueError, match="region is required"):
         workflows.export_baseline_layers(_mock_layers(["dem"]), export_folder="f")
 

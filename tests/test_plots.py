@@ -1,5 +1,7 @@
 """Tests for eetools.visualization.plots (matplotlib on the Agg backend)."""
 
+from collections.abc import Callable
+
 import matplotlib.pyplot as plt
 import pytest
 
@@ -67,10 +69,13 @@ def test_add_year_shading_adds_two_spans():
     fig, ax = plt.subplots()
     n_patches_before = len(ax.patches)
 
-    returned = add_year_shading(ax)
+    returned = add_year_shading(
+        ax, "2023-05-01", "2023-09-30", "2025-01-01", "2025-06-30"
+    )
 
     assert returned is ax
     assert len(ax.patches) == n_patches_before + 2
+    assert ax.get_legend_handles_labels()[1] == ["Dry year", "Wet year"]
 
 
 def test_add_year_markers_adds_lines_and_text():
@@ -78,8 +83,16 @@ def test_add_year_markers_adds_lines_and_text():
     ax.plot([0, 1], [0, 1])  # establish y-limits for the text placement
     n_lines_before = len(ax.lines)
 
-    returned = add_year_markers(ax)
+    returned = add_year_markers(ax, "2023-01-01", "2025-01-01")
 
     assert returned is ax
     assert len(ax.lines) == n_lines_before + 2
-    assert len(ax.texts) == 2
+    assert [label.get_text() for label in ax.texts] == ["Dry year", "Wet year"]
+
+
+@pytest.mark.parametrize("func", [add_year_shading, add_year_markers])
+def test_year_helpers_require_dates(func: Callable[..., object]) -> None:
+    _, ax = plt.subplots()
+
+    with pytest.raises(TypeError, match="required positional argument"):
+        func(ax)

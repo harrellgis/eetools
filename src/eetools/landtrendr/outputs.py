@@ -200,27 +200,17 @@ def get_fitted_stack(
     start_year: int,
     end_year: int,
     index: str | None = None,
-    dist_dir: int = DIST_DIR,  # retained for signature compatibility; unused below
 ) -> ee.Image:
     """Flatten a fit-to-vertices series to an annual band stack (one band per year).
 
-    When ``index`` is None, the segmentation index's own dense fitted trajectory is
-    returned via the internal LANDTRENDR_SEGMENTATION_SELF_BAND FTV band that
-    build_landtrendr_collection always adds — NOT the raw "LandTrendr" band's fitted-value
-    row, which EE only populates for years a given pixel had a valid (unmasked) input
-    observation and is therefore genuinely ragged per pixel (its column count varies by
-    pixel and does not reliably match ``len(year_names)``, causing arrayFlatten to throw).
-    Otherwise the ``<index>_fit`` FTV band is flattened. Both paths use EE's FTV mechanism,
-    which re-evaluates the piecewise-linear fit at every requested year by construction and
-    is therefore always dense regardless of input masking; both are natural-signed already,
-    so ``dist_dir`` is unused here (it remains only for get_segment_data/get_change_map).
+    Uses the dense FTV band (LANDTRENDR_SEGMENTATION_SELF_BAND or ``<index>_fit``), never the
+    raw "LandTrendr" fitted row: EE fills it only for unmasked years, so arrayFlatten throws.
 
     Args:
         lt: LandTrendr output image.
         start_year: First year in the series (must match the run window).
         end_year: Last year in the series (inclusive).
         index: FTV index name to flatten; None flattens the fitted segmentation index.
-        dist_dir: Unused here; retained for signature compatibility.
 
     Returns:
         ee.Image with one band per year ('yr_<year>'), gap-filled along the fitted segments.

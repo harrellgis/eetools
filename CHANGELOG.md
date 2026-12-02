@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-02
+
 ### Added
 - `hansen.get_tree_cover_mask` accepts `aoi=None` for an unclipped mask (#120).
 - `utils.validate_year_order` and `utils.set_year` (#120).

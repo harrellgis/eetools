@@ -623,23 +623,6 @@ def test_export_image_to_gcs_exports_when_nothing_exists(mock_ee):
     task.start.assert_called_once()
 
 
-def test_skip_existing_without_storage_raises_clear_import_error(mock_ee):
-    with patch.object(io, "storage", None):
-        with pytest.raises(ImportError, match=r"eetools\[gcs\]"):
-            io.export_image_to_gcs(
-                "img", "R", bucket="b", file_name_prefix="p", scale=10
-            )
-    mock_ee.batch.Export.image.toCloudStorage.assert_not_called()
-
-
-def test_skip_existing_false_needs_no_storage(mock_ee):
-    with patch.object(io, "storage", None):
-        task = io.export_image_to_gcs(
-            "img", "R", bucket="b", file_name_prefix="p", scale=10, skip_existing=False
-        )
-    task.start.assert_called_once()
-
-
 def test_gcs_object_exists_uses_ee_credentials(mock_ee, mock_storage):
     blob = mock_storage.Client.return_value.bucket.return_value.blob
     blob.return_value.exists.return_value = True
@@ -1014,13 +997,6 @@ def test_export_composites_per_site_rejects_duplicates_and_bad_args(site_export)
         _run_site_export(dtype="uint8")
     with pytest.raises(ValueError, match="scale"):
         _run_site_export(scale=0)
-    site_export["export"].assert_not_called()
-
-
-def test_export_composites_per_site_needs_storage(site_export):
-    with patch.object(io, "storage", None):
-        with pytest.raises(ImportError, match=r"eetools\[gcs\]"):
-            _run_site_export()
     site_export["export"].assert_not_called()
 
 

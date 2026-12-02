@@ -1,16 +1,9 @@
 import os
 
-# Load a local .env (if present) into the process environment so EE_PROJECT /
-# GOOGLE_CLOUD_PROJECT can be supplied without exporting them in the shell. The .env
-# file is gitignored and never committed. python-dotenv is a dev-only convenience;
-# guard the import so `import eetools` still works for consumers that don't install it
-# (they set the project explicitly or via a real environment variable).
-try:
-    from dotenv import load_dotenv
+from dotenv import load_dotenv
 
-    load_dotenv()
-except ImportError:
-    pass
+# Let a local, gitignored .env supply EE_PROJECT / GOOGLE_CLOUD_PROJECT.
+load_dotenv()
 
 # Environment variables consulted, in order, when no project has been set explicitly
 # via configure() / initialize(project=...).

@@ -374,7 +374,7 @@ def export_daily_rainfall_table(
         bucket: Bucket name for 'gcs' (required, without gs://).
         prefix: Drive folder name or GCS object prefix (gs://<bucket>/<prefix>/<name>.csv).
         chunk: 'year' only, one task per version and calendar year.
-        skip_existing: Skip existing GCS CSVs (requires eetools[gcs]).
+        skip_existing: Skip existing GCS CSVs.
         start: Start tasks by default. False returns them unstarted.
 
     Returns:

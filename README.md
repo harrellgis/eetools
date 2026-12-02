@@ -426,7 +426,7 @@ fixed `crs_transform` from `snapped_transform(region, crs, scale)` so every expo
 a project shares one pixel grid. Task descriptions and object names are sanitised and
 deterministic. With `skip_existing=True` (the default) an export whose file, or first
 shard (`<prefix>-0000000000-0000000000.tif`), already exists is skipped and `None` is
-returned. The check uses `google-cloud-storage` (`eetools[gcs]`). Earth Engine writes
+returned. The check uses `google-cloud-storage`. Earth Engine writes
 with the account that authenticated it, which needs `storage.objects.create` on the
 bucket.
 

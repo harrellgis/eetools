@@ -48,14 +48,9 @@ def _collection_extent(
     return extent
 
 
-def _utc_datetime(ms: int) -> _dt.datetime:
-    """Convert milliseconds since the Unix epoch to a UTC datetime."""
-    return _dt.datetime.fromtimestamp(ms / 1000, tz=_dt.UTC)
-
-
 def _utc_day(ms: int) -> str:
-    """Format a Unix timestamp in milliseconds as an ISO calendar date in UTC."""
-    return _utc_datetime(ms).date().isoformat()
+    """ISO calendar date (UTC, as ``ee.Date.format``) of epoch milliseconds."""
+    return _dt.datetime.fromtimestamp(ms / 1000, tz=_dt.UTC).date().isoformat()
 
 
 # --------------------------------------------------------------------------- #
@@ -283,8 +278,8 @@ def validate_collection_year_range(
     """
     validate_year_order(start_year, end_year)
     extent = _collection_extent(collection_id, aoi, sensor_label)
-    first_year = _utc_datetime(extent["min"]).year
-    last_year = _utc_datetime(extent["max"]).year
+    first_year = int(_utc_day(extent["min"])[:4])
+    last_year = int(_utc_day(extent["max"])[:4])
     if start_year < first_year or end_year > last_year:
         raise ValueError(
             f"Years {start_year}-{end_year} fall outside the {sensor_label} record over "

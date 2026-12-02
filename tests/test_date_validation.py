@@ -59,3 +59,24 @@ def test_get_available_window_rejects_empty_collection() -> None:
         with pytest.raises(ValueError, match=r"^No GEDI found for the provided AOI\.$"):
             utils.get_available_window("C", "AOI", "GEDI")
         dictionary.return_value.getInfo.assert_called_once_with()
+
+
+def test_validate_collection_date_range_makes_one_getinfo() -> None:
+    from unittest.mock import MagicMock, patch
+
+    from eetools import utils
+
+    day = 86_400_000
+    info = {
+        "n": 3,
+        "min": 10 * day,
+        "max": 40 * day,
+        "start": 20 * day,
+        "end": 30 * day,
+    }
+    with patch.object(utils, "ee") as ee:
+        ee.Dictionary.return_value.getInfo.return_value = info
+        start, end = MagicMock(), MagicMock()
+        utils.validate_collection_date_range("C", "AOI", start, end)
+    ee.Dictionary.return_value.getInfo.assert_called_once_with()
+    start.millis.return_value.getInfo.assert_not_called()

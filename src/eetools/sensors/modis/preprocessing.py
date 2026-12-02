@@ -35,7 +35,7 @@ from eetools.constants import (
     MODIS_VI_SCALE_FACTOR,
     MODIS_VI_SCALED_BANDS,
 )
-from eetools.sensors.indices import calc_fpar, calc_nbr, calc_ndmi
+from eetools.sensors.indices import calc_fpar
 from eetools.sensors.modis.masking import (
     add_modis_burned_band,
     mask_modis_npp_fill,
@@ -489,7 +489,6 @@ def get_modis_nbar_collection(
         )
 
     def _process(img: ee.Image) -> ee.Image:
-        """Scale NBAR reflectance and add moisture and burn indices."""
         img = ee.Image(img)
         refl = (
             img.select([MODIS_NBAR_BANDS[k] for k in keys], keys)
@@ -499,9 +498,10 @@ def get_modis_nbar_collection(
         if apply_qa_mask:
             qa = img.select([MODIS_NBAR_QA_BANDS[k] for k in keys])
             refl = refl.updateMask(qa.lte(MODIS_NBAR_MAX_QA).reduce(ee.Reducer.min()))
-        ndmi = calc_ndmi(refl, "nir", "swir1")
-        nbr = calc_nbr(refl, "nir", "swir2")
-        out = refl.addBands(ndmi).addBands(nbr)
+        nir = refl.select("nir")
+        ndmi = nir.subtract(refl.select("swir1")).divide(nir.add(refl.select("swir1")))
+        nbr = nir.subtract(refl.select("swir2")).divide(nir.add(refl.select("swir2")))
+        out = refl.addBands(ndmi.rename("NDMI")).addBands(nbr.rename("NBR"))
         return ee.Image(out.copyProperties(img, ["system:time_start"]))
 
     return col.map(_process)

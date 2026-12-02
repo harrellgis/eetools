@@ -33,17 +33,13 @@ def configure(project: str | None = None) -> None:
 
 
 def get_project() -> str | None:
-    """Return the currently configured GEE project ID.
+    """Return the configured Earth Engine project ID.
 
-    Resolution order: a value set explicitly via configure() / initialize(project=...)
-    takes precedence; otherwise the EE_PROJECT (then GOOGLE_CLOUD_PROJECT) environment
-    variable is used, which may be supplied via a local .env file.
-
-    Args:
-        None.
+    Prefer the value from ``configure()`` or ``initialize(project=...)``, then ``EE_PROJECT``,
+    then ``GOOGLE_CLOUD_PROJECT``; the environment may be populated from a local .env file.
 
     Returns:
-        The project ID string, or None if neither an explicit value nor a matching environment variable is set.
+        The resolved project ID, or None if no source supplied one.
     """
     if _state["project_id"] is not None:
         return _state["project_id"]

@@ -86,32 +86,23 @@ def check_region_pixel_coverage(
     name_field: str = "site_name",
     stacklevel: int = 2,
 ) -> str | None:
-    """Warn when a region covers fewer than a few pixels at the chosen scale.
+    """Warn when any region covers too few pixels at the reduction scale.
 
-    At a scale coarser than the region, Earth Engine reads a coarse pyramid level,
-    so the region's statistics are a mean over a footprint that is mostly outside
-    it. The reduction still succeeds, so this check makes the problem visible.
-
-    Computes every region's geodesic area server-side and fetches the areas in one
-    ``getInfo()`` round trip. Call it from client-side code only, never inside a
-    ``.map()``.
+    Earth Engine can still reduce small regions from a coarse pyramid footprint extending beyond their boundaries.
+    Fetch geodesic areas with one ``getInfo()`` call; call only from client-side code.
 
     Args:
-        regions: A single region (ee.Geometry or ee.Feature) or an
-            ee.FeatureCollection of regions.
-        scale: Pixel scale in metres that the reduction will use.
-        min_pixels_per_region: Minimum number of ``scale``-sized pixels each region
-            should cover (default 4).
-        name_field: Feature property used to name regions in the message (default
-            'site_name'); features without it are named by ``system:index``.
-        stacklevel: ``stacklevel`` passed to ``warnings.warn`` (default 2, the
-            caller of this function).
+        regions: A single region or a collection of regions to check.
+        scale: Reduction pixel size in metres.
+        min_pixels_per_region: Minimum area in scale-sized pixels (default 4).
+        name_field: Label property for warnings (default ``site_name``); falls back to ``system:index``.
+        stacklevel: Warning location (default 2, the caller of this function).
 
     Returns:
-        The warning message if a ``UserWarning`` was issued, else None.
+        The message if a ``UserWarning`` was issued, otherwise None.
 
     Raises:
-        ValueError: If ``scale`` or ``min_pixels_per_region`` is not positive.
+        ValueError: If scale or the minimum pixel count is not positive.
         ee.EEException: If the region areas cannot be computed.
     """
     _validate_positive("scale", scale)
@@ -172,24 +163,22 @@ def reduce_image_over_region(
     scale: int,
     tile_scale: int = 4,
 ) -> ee.Feature:
-    """Reduce a single image over a region geometry and return a Feature with band
-    statistics and image properties.
+    """Reduce an image over a region and attach the statistics to a feature.
 
-    Unlike :func:`collection_to_region_timeseries`, this function does not check
-    region size against ``scale`` (it is often called inside a ``.map()``, where
-    the check's ``getInfo()`` is not allowed). Call
-    :func:`check_region_pixel_coverage` yourself from client-side code if needed.
+    For client-side size checks, call ``check_region_pixel_coverage`` separately or use
+    ``collection_to_region_timeseries`` for a collection; this reduction can run inside ``.map()``.
 
     Args:
-        image: ee.Image to reduce; all scalar (non-system) properties are carried through to the output feature automatically.
-        region: Region geometry as ee.Geometry.
-        bands: List of band names to include in the reduction.
-        reducer: ee.Reducer to apply; defaults to ee.Reducer.mean().
-        scale: Required keyword. Pixel scale in metres for the reduceRegion call. Use the input's native scale for site-scale work (10 m Sentinel-2, 30 m HLS/Landsat, 250-500 m MODIS), or one step coarser (e.g. 60 m for HLS) to save EECU; 100-250 m suits large-region summaries.
-        tile_scale: EE tileScale parameter to avoid memory limits (default 4).
+        image: Source of band values and scalar non-system properties.
+        region: Boundary over which to reduce the pixels.
+        bands: Bands to include in the reduction.
+        reducer: Per-band statistic; defaults to the mean.
+        scale: Required pixel size in metres; use the native scale for sites (10 m Sentinel-2, 30 m HLS/Landsat, 250–500 m MODIS),
+            a coarser scale to save EECU (e.g. 60 m for HLS), or 100–250 m for large regions.
+        tile_scale: EE tile scale for avoiding memory limits (default 4).
 
     Returns:
-        ee.Feature with properties combining all scalar image properties and the per-band reduction results (band stats take precedence on name collision).
+        A feature with scalar non-system image properties and band statistics, with statistics winning name clashes.
     """
     image = ee.Image(image).select(bands)
     reducer = reducer or ee.Reducer.mean()
@@ -374,28 +363,21 @@ def summarize_class_areas(
     tile_scale: int = 4,
     unmask_value: int = -9999,
 ) -> ee.FeatureCollection:
-    """Sum per-class pixel area (m^2) by region for a single-band categorical image.
+    """Sum per-class pixel area in square metres by region.
 
-    Builds one area band per class (pixel area where the image equals that class's
-    code, zero elsewhere) and sums each over every region, extending each input
-    feature with one ``<class_name>_area_m2`` property per class map entry. Chain
-    onto the output of :func:`image_collection_to_region_stats_fc` or a prior call
-    to this function (or ``reduceRegions``) to add class areas alongside other
-    per-region statistics without a separate join.
+    Chain after ``image_collection_to_region_stats_fc``, ``reduceRegions`` or a prior call to add areas alongside existing statistics.
 
     Args:
-        regions_fc: ee.FeatureCollection of polygon regions to sum area over.
-        classified_image: Single-band ee.Image of categorical class codes (e.g. ESA WorldCover 'land_cover'); only its first band is used.
-        class_map: Mapping of clean class name -> integer class code (e.g. ``constants.ESA_CLASS_MAP``).
-        scale: Pixel scale in metres for the reduceRegions call.
-        crs: Coordinate reference system for the reduction (default EPSG:4326).
-        tile_scale: EE tileScale parameter to avoid memory limits (default 4).
-        unmask_value: Value substituted for masked pixels before comparison, chosen to not collide with any real class code (default -9999).
+        regions_fc: Polygons over which to sum areas.
+        classified_image: Categorical codes from the first band only, e.g. ESA WorldCover ``land_cover``.
+        class_map: Clean class names mapped to class codes, e.g. ``constants.ESA_CLASS_MAP``.
+        scale: Reduction pixel size in metres.
+        crs: Reduction CRS (default EPSG:4326).
+        tile_scale: EE tile scale for avoiding memory limits (default 4).
+        unmask_value: Fill for masked pixels before comparison (default -9999); choose a value outside the real class codes.
 
     Returns:
-        ee.FeatureCollection with each input feature extended by one
-        ``<class_name>_area_m2`` property (summed pixel area in square metres) per
-        entry in class_map, alongside all of the region's original properties.
+        The input features with original properties and one ``<class_name>_area_m2`` sum per class.
     """
     band = ee.Image(classified_image).select(0).unmask(unmask_value)
 
@@ -523,35 +505,27 @@ def scene_site_rows(
     crs: str | None = None,
     image_properties: Sequence[str] = (),
 ) -> ee.FeatureCollection:
-    """Per-scene polygon means with clear and footprint fractions (no compositing).
+    """Calculate polygon band means and coverage fractions for each overlapping scene.
 
-    For each image one ``reduceRegions(mean)`` runs over ``[bands..., valid,
-    footprint]``: ``valid`` is 1 where the first band is unmasked, ``footprint`` is 1
-    inside ``image.geometry()``, and both are 0 elsewhere, so their means are
-    fractions of the polygon's pixels. Rows get ``date`` (YYYY-MM-DD), ``scene_id``
-    (the image's ``system:index``), ``region_id``, the mean of each band (over
-    valid pixels; absent where none are valid), ``footprint_frac`` = footprint
-    pixels / polygon pixels and ``clear_frac`` = valid pixels / footprint pixels.
-    Rows with ``footprint_frac == 0`` (scene misses the polygon) are dropped.
-    Rows exist only for scenes in ``collection``: a builder that pre-filters on
-    scene cloud cover gives no row for those scenes, even where a polygon was clear.
-    Build Sentinel-2 input with ``get_s2_sr_collection(..., cloud_filter=None)`` so
-    every scene is kept (its cloudy pixels are still masked).
+    ``footprint_frac`` is the share of polygon pixels inside ``image.geometry()``; ``clear_frac``
+    is the share of footprint pixels unmasked in the first selected band.
 
     Args:
-        collection: Masked collection with the bands already added (e.g. a cloud-masked Sentinel-2 collection plus NIRv).
-        regions: Polygons to reduce over.
-        bands: Bands to average; the first band's mask defines "clear".
-        scale: Reduction scale in metres (required).
+        collection: Masked scenes with all requested bands already added (e.g. NIRv); prefiltered scenes produce no rows.
+            Use ``get_s2_sr_collection(..., cloud_filter=None)`` to retain every Sentinel-2 scene with cloudy pixels still masked.
+        regions: Polygons to reduce; scene-region pairs with zero footprint overlap are dropped.
+        bands: Bands to average over valid pixels; a mean is absent when no pixels are valid.
+        scale: Required reduction pixel size in metres.
         id_property: Region property written as ``region_id``.
-        crs: Optional reduction CRS (default: EE picks the image's).
-        image_properties: Scene properties to add as columns (default none), e.g. ``S2_SCENE_PROPERTIES`` or ``LANDSAT_SCENE_PROPERTIES``; column names drop a ``system:`` prefix (``scene_property_columns``). A property the image lacks gives an empty value.
+        crs: Reduction CRS; defaults to the image CRS.
+        image_properties: Optional extra columns, e.g. ``S2_SCENE_PROPERTIES`` or ``LANDSAT_SCENE_PROPERTIES``.
+            ``scene_property_columns`` strips ``system:`` prefixes; missing properties give empty values.
 
     Returns:
-        ee.FeatureCollection. One geometry-free feature per scene x overlapped region.
+        One geometry-free row per overlap with ``date`` (YYYY-MM-DD), ``scene_id`` (``system:index``), region ID, means, fractions and extra columns.
 
     Raises:
-        ValueError: If ``bands`` is empty, ``scale`` is not positive, or an image property column clashes with another column.
+        ValueError: If bands are empty, scale is not positive, or an image property column clashes with another column.
     """
     bands = list(bands)
     if not bands:
@@ -621,33 +595,31 @@ def export_scene_site_table(
     start: bool = True,
     image_properties: Sequence[str] = (),
 ) -> ee.batch.Task | None:
-    """Export a per-scene site table (``scene_site_rows``) as one CSV.
+    """Export ``scene_site_rows`` as one CSV.
 
-    Columns, in order: ``date, scene_id, region_id, <bands...>, clear_frac,
-    footprint_frac``, then one column per ``image_properties`` entry. A band mean is empty where a scene has no clear pixel in the
-    region. Written to ``gs://<bucket>/<prefix>/<name>.csv`` (``dest="gcs"``) or
-    ``<name>.csv`` in the Drive folder ``prefix``.
+    Write columns in order: ``date, scene_id, region_id, <bands...>, clear_frac, footprint_frac``,
+    then the requested image properties. Band means are empty where no pixels are clear.
 
     Args:
-        collection: Masked collection with the bands already added.
+        collection: Masked scenes with all requested bands already added.
         regions: Polygons to reduce over.
-        bands: Bands to average; the first band's mask defines "clear".
-        scale: Reduction scale in metres (required).
+        bands: Bands to average; the first band's mask defines clear pixels.
+        scale: Required reduction pixel size in metres.
         id_property: Region property written as ``region_id``.
-        dest: 'drive' or 'gcs'.
-        bucket: Destination bucket (required for 'gcs'; no ``gs://``).
-        prefix: GCS object prefix, or the Drive folder name.
+        dest: ``"drive"`` or ``"gcs"``.
+        bucket: Destination bucket (required for GCS; omit ``gs://``).
+        prefix: Object prefix in ``gs://<bucket>/<prefix>/<name>.csv``, or Drive folder for ``<name>.csv``.
         name: File name without extension (default ``scene_site_table``).
-        crs: Optional reduction CRS.
-        skip_existing: GCS only: skip when the CSV already exists (needs ``eetools[gcs]``).
-        start: Start the task (default True); False returns it unstarted.
-        image_properties: Scene properties to add as columns (default none), e.g. ``S2_SCENE_PROPERTIES``; see ``scene_site_rows``.
+        crs: Reduction CRS; defaults to the image CRS.
+        skip_existing: For GCS, skip if the CSV already exists (requires ``eetools[gcs]``).
+        start: Start the task (default True); False leaves it unstarted.
+        image_properties: Extra scene columns (default none), e.g. ``S2_SCENE_PROPERTIES``; see ``scene_site_rows``.
 
     Returns:
-        ee.batch.Task | None. The export task, or None when skipped.
+        The export task, or None when skipped.
 
     Raises:
-        ValueError: If ``bands`` is empty, ``scale`` is not positive, ``dest`` is unknown, or ``bucket`` is missing for 'gcs'.
+        ValueError: If bands are empty, scale is not positive, destination is unknown, or GCS is selected without a bucket.
     """
     validate_table_dest(dest, bucket)
     prop_cols = scene_property_columns(image_properties, bands)

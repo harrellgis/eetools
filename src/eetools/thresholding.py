@@ -1,12 +1,5 @@
-"""Adaptive (per-scene) image thresholding with Otsu's method.
-
-Otsu picks the value that best splits a bimodal histogram into two classes
-(maximum between-class sum of squares), so the threshold adapts to each scene
-instead of being fixed. Edge-based Otsu (Donchyts et al. 2016) builds that
-histogram only from pixels near Canny edges, where both classes are present in
-similar amounts, which keeps the split reliable when one class dominates the
-region (e.g. a little water in a mostly-land scene).
-"""
+"""Compute per-scene Otsu thresholds by maximizing between-class sum of squares.
+Edge-based Otsu samples near Canny edges to handle regions dominated by one class."""
 
 import ee
 
@@ -176,20 +169,18 @@ def canny_edge_buffer(
     canny_threshold: float = CANNY_THRESHOLD,
     canny_sigma: float = CANNY_SIGMA,
 ) -> ee.Image:
-    """Mask an image to the pixels within one pixel (scale metres) of Canny edges.
+    """Sample the first band within one pixel of detected Canny edges.
 
-    These pixels straddle the class boundary, so their histogram holds both classes
-    in similar proportions; this is the sample used by :func:`edge_otsu_threshold`,
-    and is useful for plotting that histogram.
+    Use the result to plot the histogram sampled by ``edge_otsu_threshold``.
 
     Args:
-        image: ee.Image whose first band is sampled.
-        scale: Pixel size in metres; sets the edge buffer distance.
-        canny_threshold: Gradient magnitude threshold, in the units of the image (default CANNY_THRESHOLD).
-        canny_sigma: Gaussian smoothing sigma in pixels (default CANNY_SIGMA).
+        image: Source whose first band is sampled.
+        scale: Pixel size in metres, also the buffer distance from an edge.
+        canny_threshold: Gradient magnitude cutoff in the band's units (default ``CANNY_THRESHOLD``).
+        canny_sigma: Gaussian smoothing sigma in pixels (default ``CANNY_SIGMA``).
 
     Returns:
-        ee.Image of the first band, masked to pixels near detected edges.
+        The first band masked to pixels near detected edges.
     """
     image = ee.Image(image).select([0])
     edges = canny_edges(image, scale, canny_threshold, canny_sigma)

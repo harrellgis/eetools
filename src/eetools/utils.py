@@ -216,6 +216,20 @@ def validate_collection_date_range(
         )
 
 
+def validate_year_order(start_year: int, end_year: int) -> None:
+    """Validate that the end year is at least the start year.
+
+    Args:
+        start_year: First requested year (inclusive).
+        end_year: Last requested year (inclusive).
+
+    Raises:
+        ValueError: If end_year is earlier than start_year.
+    """
+    if end_year < start_year:
+        raise ValueError(f"end_year ({end_year}) must be >= start_year ({start_year}).")
+
+
 def validate_collection_year_range(
     collection_id: str,
     aoi: ee.Geometry,
@@ -225,18 +239,15 @@ def validate_collection_year_range(
 ) -> None:
     """Validate a year range against an annual (or sparser) collection's image years.
 
-    Unlike ``validate_collection_date_range``, which compares an exclusive end date
-    with the newest image's ``system:time_start`` (and so rejects the last year of an
-    annual product), this compares calendar years: every year in
-    ``[start_year, end_year]`` must lie within the years of the first and last image
-    over the AOI. Gaps inside the record (e.g. ESA CCI's missing 2008-2009) are not
-    checked.
+    Compare inclusive calendar years over the AOI. The date-range check instead compares an exclusive end date
+    with the newest image's ``system:time_start``, which rejects the last year of an annual product.
 
     Args:
         collection_id: EE collection asset ID.
         aoi: Area of interest as ee.Geometry used to filter the collection.
         start_year: First requested year (inclusive).
-        end_year: Last requested year (inclusive).
+        end_year: Last requested year (inclusive); the full range must lie within the first and last image years,
+            with gaps such as ESA CCI's missing 2008-2009 left unchecked.
         sensor_label: Human-readable name used in error messages.
 
     Returns:
@@ -245,8 +256,7 @@ def validate_collection_year_range(
     Raises:
         ValueError: If end_year < start_year, no images cover the AOI, or the years fall outside the record.
     """
-    if end_year < start_year:
-        raise ValueError(f"end_year ({end_year}) must be >= start_year ({start_year}).")
+    validate_year_order(start_year, end_year)
     first, last = get_available_window(collection_id, aoi, sensor_label)
     first_year = cast(int, first.get("year").getInfo())
     last_year = cast(int, last.get("year").getInfo())
@@ -432,6 +442,23 @@ def linear_to_db(image: ee.Image) -> ee.Image:
     """
     return ee.Image(
         image.log10().multiply(10).copyProperties(image, ["system:time_start"])
+    )
+
+
+def set_year(image: ee.Image, year: int) -> ee.Image:
+    """Set the image year and its 1 January timestamp.
+
+    Args:
+        image: Image to tag.
+        year: Calendar year to assign.
+
+    Returns:
+        Image with year and system:time_start set.
+    """
+    return ee.Image(
+        image.set(
+            {"year": year, "system:time_start": ee.Date.fromYMD(year, 1, 1).millis()}
+        )
     )
 
 

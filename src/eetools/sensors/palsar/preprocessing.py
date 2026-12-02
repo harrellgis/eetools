@@ -37,6 +37,7 @@ from eetools.constants import (
 from eetools.utils import (
     db_to_linear,
     linear_to_db,
+    set_year,
     validate_collection_date_range,
     validate_collection_year_range,
     validate_season_months,
@@ -83,18 +84,16 @@ def get_palsar2_yearly(
 ) -> ee.ImageCollection:
     """PALSAR-2 yearly 25 m mosaics (HH, HV gamma-naught dB), one image per year.
 
-    Each year's tiles over the AOI are converted with ``palsar2_dn_to_db`` and
-    mosaicked, with the default projection pinned to the source tiles (a bare
-    ``mosaic()`` has none, which breaks ``reduceResolution``). Average backscatter in
-    linear power, not dB, when aggregating. Record: 2015-2024.
+    Convert each year's AOI tiles with ``palsar2_dn_to_db`` and mosaic them with the source default projection.
+    A bare ``mosaic()`` lacks that projection, which breaks ``reduceResolution``.
 
     Args:
         aoi: Area of interest as ee.Geometry.
-        start_year: First year (inclusive).
-        end_year: Last year (inclusive).
+        start_year: First year (inclusive), within the 2015-2024 record.
+        end_year: Last year (inclusive), within the 2015-2024 record.
 
     Returns:
-        ee.ImageCollection of float HH/HV dB images with ``year`` and ``system:time_start`` (1 January).
+        ee.ImageCollection of float HH/HV dB images with ``year`` and ``system:time_start`` (1 January). Convert to linear power before averaging backscatter.
 
     Raises:
         ValueError: If end_year < start_year or the years fall outside the record over the AOI.
@@ -107,17 +106,8 @@ def get_palsar2_yearly(
     for year in range(start_year, end_year + 1):
         tiles = source.filterDate(f"{year}-01-01", f"{year + 1}-01-01")
         projection = ee.Image(tiles.first()).select(PALSAR2_POL_BANDS[0]).projection()
-        images.append(
-            tiles.map(palsar2_dn_to_db)
-            .mosaic()
-            .setDefaultProjection(projection)
-            .set(
-                {
-                    "year": year,
-                    "system:time_start": ee.Date.fromYMD(year, 1, 1).millis(),
-                }
-            )
-        )
+        mosaic = tiles.map(palsar2_dn_to_db).mosaic().setDefaultProjection(projection)
+        images.append(set_year(mosaic, year))
     return ee.ImageCollection(images)
 
 

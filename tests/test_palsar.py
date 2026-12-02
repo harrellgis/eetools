@@ -19,6 +19,7 @@ def test_get_palsar2_yearly_validates_years_and_builds_per_year():
     with (
         patch.object(palsar, "ee") as mock_ee,
         patch.object(palsar, "validate_collection_year_range") as validate,
+        patch.object(palsar, "set_year") as set_year,
     ):
         palsar.get_palsar2_yearly("AOI", 2019, 2021)
     validate.assert_called_once_with(
@@ -32,6 +33,7 @@ def test_get_palsar2_yearly_validates_years_and_builds_per_year():
     ]
     mosaic = source.filterDate.return_value.map.return_value.mosaic.return_value
     assert mosaic.setDefaultProjection.call_count == 3
+    assert [c.args[1] for c in set_year.call_args_list] == [2019, 2020, 2021]
 
 
 @pytest.mark.ee

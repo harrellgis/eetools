@@ -60,7 +60,7 @@ def run_landtrendr_from_aoi(
         ftv_indices: Additional indices carried as fit-to-vertices bands; each any
             INDEX_REGISTRY index computable from the common bands (default none).
         start_day: Growing-season window start as 'MM-DD' (default full year).
-        end_day: Growing-season window end as 'MM-DD' (crosses the new year if before start_day).
+        end_day: Inclusive growing-season window end as 'MM-DD' (crosses the new year if before start_day).
         sensors: Landsat sensors to fuse (default all of L5/L7/L8/L9).
         run_params: Optional overrides for the 8 run parameters.
 

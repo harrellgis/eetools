@@ -50,6 +50,23 @@ def test_build_landtrendr_collection_rejects_ftv_equal_to_seg_index():
         )
 
 
+@pytest.mark.parametrize(
+    ("start_day", "end_day", "expected"),
+    [
+        ("01-01", "12-31", ("2020-01-01", "2021-01-01")),
+        ("06-01", "06-01", ("2020-06-01", "2020-06-02")),
+        ("11-01", "03-31", ("2020-11-01", "2021-04-01")),
+    ],
+)
+def test_growing_season_range_end_is_inclusive(
+    monkeypatch, start_day, end_day, expected
+):
+    from eetools.landtrendr import collection
+
+    monkeypatch.setattr(collection.ee, "Date", lambda iso: iso)
+    assert collection._growing_season_range(2020, start_day, end_day) == expected
+
+
 def test_natural_index_rejects_unknown_index():
     from eetools.landtrendr.collection import _natural_index
 

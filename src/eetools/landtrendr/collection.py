@@ -1,3 +1,5 @@
+from datetime import date, timedelta
+
 import ee
 
 from eetools.constants import (
@@ -83,11 +85,11 @@ def _prep_scene(image: ee.Image, source_bands: list[str], is_oli: bool) -> ee.Im
 def _growing_season_range(
     year: int, start_day: str, end_day: str
 ) -> tuple[ee.Date, ee.Date]:
-    """Build the half-open MM-DD season window, advancing the end year if end_day precedes start_day."""
-    start = ee.Date(f"{year}-{start_day}")
-    end_year = year if start_day <= end_day else year + 1
-    end = ee.Date(f"{end_year}-{end_day}")
-    return start, end
+    """Build the MM-DD season window with an inclusive end, in the next year if end_day precedes start_day."""
+    start = date.fromisoformat(f"{year}-{start_day}")
+    end = date.fromisoformat(f"{year if start_day <= end_day else year + 1}-{end_day}")
+    # filterDate ends are exclusive, so step one day past the inclusive end.
+    return ee.Date(start.isoformat()), ee.Date((end + timedelta(days=1)).isoformat())
 
 
 def _natural_index(composite: ee.Image, index: str) -> ee.Image:
@@ -120,7 +122,7 @@ def build_annual_composite(
         aoi: Area to composite.
         year: Calendar year in which the season starts.
         start_day: Inclusive season start (MM-DD), January 1 by default.
-        end_day: Exclusive season end (MM-DD), December 31 by default.
+        end_day: Inclusive season end (MM-DD), December 31 by default.
             An end before start_day falls in the following year.
         sensors: LANDTRENDR_SENSORS keys to fuse, defaulting to L5, L7, L8 and L9.
 
@@ -166,7 +168,7 @@ def build_landtrendr_collection(
         ftv_indices: Additional natural-signed fit-to-vertices indices (None adds none).
             Use INDEX_REGISTRY names supported by LANDTRENDR_BAND_MAP, excluding segmentation_index.
         start_day: Inclusive season start (MM-DD), January 1 by default.
-        end_day: Exclusive season end (MM-DD), December 31 by default.
+        end_day: Inclusive season end (MM-DD), December 31 by default.
             An end before start_day falls in the following year.
         sensors: Landsat sensors to fuse (default all of L5/L7/L8/L9).
 

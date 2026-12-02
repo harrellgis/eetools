@@ -26,6 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Unused `dist_dir` parameter from `get_fitted_stack` (#121).
 - `aoi=` alias on `build_baseline_layers` and `export_baseline_layers` (deprecated since 0.7.1). Use `region=` (#121).
 
+### Fixed
+- LandTrendr `end_day` is now inclusive, so the default `12-31` season includes 31 December. Annual composites gain one day of scenes (#144).
+
 ## [0.18.0] - 2026-12-01
 
 ### Added

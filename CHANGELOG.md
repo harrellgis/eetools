@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Removed
-- Unused constants: the S2, HLS, L8, L9 and TM `*_INDEX_BANDS` and `*_ALL_BANDS` lists (use `resolve_index_names(<SENSOR>_BAND_MAP)`, and prepend `<SENSOR>_BANDS` for the full set), `DEFAULT_FILE_FORMAT`, `LANDTRENDR_NORMALIZED_INDICES` (replaced by `LANDTRENDR_DIST_DIR`) and `TERRACLIMATE_CLIMATOLOGY_BANDS` (#125)
+- Unused constants: the S2, HLS, L8, L9 and TM `*_INDEX_BANDS` and `*_ALL_BANDS` lists. Use `resolve_index_names(<SENSOR>_BAND_MAP)`; for the full set prepend `S2_BANDS`, `HLS_COMMON_BANDS`, `L8_BANDS`/`L9_BANDS` or `TM_BANDS`. Also `DEFAULT_FILE_FORMAT`, `TERRACLIMATE_CLIMATOLOGY_BANDS` and `LANDTRENDR_NORMALIZED_INDICES` (for an index's loss sign use `LANDTRENDR_DIST_DIR.get(index, LANDTRENDR_DEFAULT_DIST_DIR)`) (#125)
 
 ### Changed
 - `google-cloud-storage` and `python-dotenv` are imported directly, with no `ImportError` fallback; both are always installed (#123)

@@ -559,59 +559,6 @@ def generate_diff_image(
 # --------------------------------------------------------------------------- #
 
 
-def join_collections(
-    col_1: ee.ImageCollection,
-    col_2: ee.ImageCollection,
-    bands_1: list[str],
-    bands_2: list[str],
-    renamed_bands_1: list[str] | None = None,
-    renamed_bands_2: list[str] | None = None,
-    join_property: str = "year",
-    copy_properties_from: str = "col_1",
-) -> ee.ImageCollection:
-    """Join two image collections on a shared property and stack selected bands into a
-    single collection.
-
-    Args:
-        col_1: Primary ee.ImageCollection.
-        col_2: Secondary ee.ImageCollection to join.
-        bands_1: List of band names to select from col_1 images.
-        bands_2: List of band names to select from col_2 images.
-        renamed_bands_1: Optional output band names for col_1 bands; defaults to bands_1.
-        renamed_bands_2: Optional output band names for col_2 bands; defaults to bands_2.
-        join_property: Image property used as the join key (default 'year').
-        copy_properties_from: Which collection's properties to copy onto merged images; 'col_1' or 'col_2' (default 'col_1').
-
-    Returns:
-        ee.ImageCollection of merged images, each containing bands from both collections.
-    """
-    if renamed_bands_1 is None:
-        renamed_bands_1 = bands_1
-    if renamed_bands_2 is None:
-        renamed_bands_2 = bands_2
-
-    join_filter = ee.Filter.equals(leftField=join_property, rightField=join_property)
-    joined = ee.Join.inner().apply(
-        primary=col_1, secondary=col_2, condition=join_filter
-    )
-
-    def _merge_pair(feature: ee.Feature) -> ee.Image:
-        feature = ee.Feature(feature)
-        img_1 = ee.Image(feature.get("primary")).select(bands_1, renamed_bands_1)
-        img_2 = ee.Image(feature.get("secondary")).select(bands_2, renamed_bands_2)
-        source_img = (
-            ee.Image(feature.get("secondary"))
-            if copy_properties_from == "col_2"
-            else ee.Image(feature.get("primary"))
-        )
-        merged = img_1.addBands(img_2)
-        return merged.copyProperties(source_img, source_img.propertyNames()).set(
-            join_property, ee.Image(feature.get("primary")).get(join_property)
-        )
-
-    return ee.ImageCollection(joined.map(_merge_pair))
-
-
 def temporal_reducer(
     collection: ee.ImageCollection,
     percentiles: list[int] | None = None,

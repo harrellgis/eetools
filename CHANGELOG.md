@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+- `add_kndvi_est_to_collection` and `add_kndvi_temp_est_to_collection`. Map `img.addBands(calc_kndvi_est_sigma(img, ...))`, or compute `calc_kndvi_temp_est_sigma` once and map `img.addBands(calc_kndvi_fixed_sigma(img, ..., sigma=sigma, output_band="kNDVI_temp_est"))`. `calc_kndvi_est_sigma` has no `crs` or `best_effort` (#122)
+- `calc_veg_indices` and `VEG_CORE_INDICES`. Use `calc_indices(..., indices=["NDVI", "kNDVI_fixed", "Fpar", "EVI", "NDWI", "MNDWI", "SAVI"])` (#122)
+- `join_collections`. Join collections inline with `ee.Join` (#122)
+- `validate_l5_sr_date_range`, `validate_l7_sr_date_range`, `validate_l8_sr_date_range`, and `validate_l9_sr_date_range`. Use `utils.validate_collection_date_range` (#122)
+- `get_l8_sr_cld_col` (scene filter, no pixel masking). Use `ee.ImageCollection(L8_SR_COLLECTION).filterBounds(aoi).filterDate(start, end).filter(ee.Filter.lte("CLOUD_COVER", L8_CLOUD_FILTER))`, or `build_cloudfree_landsat_col` for a cloud-masked collection (#122)
+
 ## [0.19.0] - 2026-12-02
 
 ### Added

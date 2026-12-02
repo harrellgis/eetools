@@ -25,29 +25,6 @@ from eetools.sensors.masking import validate_water_mask_selection
 from eetools.utils import validate_collection_date_range
 
 
-def validate_l8_sr_date_range(
-    aoi: ee.Geometry, start_date: ee.Date, end_date: ee.Date
-) -> None:
-    """Validate that the requested date window overlaps available Landsat 8 SR imagery
-    over the AOI.
-
-    Args:
-        aoi: Area of interest as ee.Geometry.
-        start_date: Requested start date as ee.Date.
-        end_date: Requested end date as ee.Date.
-
-    Returns:
-        None. Raises ValueError if the date range falls outside the available Landsat 8 SR data extent.
-    """
-    validate_collection_date_range(
-        collection_id=L8_SR_COLLECTION,
-        aoi=aoi,
-        start_date=start_date,
-        end_date=end_date,
-        sensor_label="Landsat 8 SR imagery",
-    )
-
-
 def process_l8_image(
     image: ee.Image,
     indices: list[str] | tuple[str, ...] | None = None,
@@ -205,28 +182,6 @@ def get_landsat_sr_collection(
 # --------------------------------------------------------------------------- #
 # Landsat 9 (OLI-2) — band-for-band identical to Landsat 8
 # --------------------------------------------------------------------------- #
-def validate_l9_sr_date_range(
-    aoi: ee.Geometry, start_date: ee.Date, end_date: ee.Date
-) -> None:
-    """Validate that the requested window overlaps available Landsat 9 SR imagery.
-
-    Args:
-        aoi: Area of interest as ee.Geometry.
-        start_date: Requested start date as ee.Date.
-        end_date: Requested end date as ee.Date.
-
-    Returns:
-        None. Raises ValueError if the date range falls outside the Landsat 9 data extent.
-    """
-    validate_collection_date_range(
-        collection_id=L9_SR_COLLECTION,
-        aoi=aoi,
-        start_date=start_date,
-        end_date=end_date,
-        sensor_label="Landsat 9 SR imagery",
-    )
-
-
 def process_l9_image(
     image: ee.Image,
     indices: list[str] | tuple[str, ...] | None = None,
@@ -285,28 +240,6 @@ def get_l9_sr_collection(
 # --------------------------------------------------------------------------- #
 # Landsat 7 (ETM+) — TM/ETM+ band layout (shifted vs OLI)
 # --------------------------------------------------------------------------- #
-def validate_l7_sr_date_range(
-    aoi: ee.Geometry, start_date: ee.Date, end_date: ee.Date
-) -> None:
-    """Validate that the requested window overlaps available Landsat 7 SR imagery.
-
-    Args:
-        aoi: Area of interest as ee.Geometry.
-        start_date: Requested start date as ee.Date.
-        end_date: Requested end date as ee.Date.
-
-    Returns:
-        None. Raises ValueError if the date range falls outside the Landsat 7 data extent.
-    """
-    validate_collection_date_range(
-        collection_id=L7_SR_COLLECTION,
-        aoi=aoi,
-        start_date=start_date,
-        end_date=end_date,
-        sensor_label="Landsat 7 SR imagery",
-    )
-
-
 def process_l7_image(
     image: ee.Image,
     indices: list[str] | tuple[str, ...] | None = None,
@@ -371,28 +304,6 @@ def get_l7_sr_collection(
 # --------------------------------------------------------------------------- #
 # Landsat 5 (TM) — TM/ETM+ band layout (shifted vs OLI)
 # --------------------------------------------------------------------------- #
-def validate_l5_sr_date_range(
-    aoi: ee.Geometry, start_date: ee.Date, end_date: ee.Date
-) -> None:
-    """Validate that the requested window overlaps available Landsat 5 SR imagery.
-
-    Args:
-        aoi: Area of interest as ee.Geometry.
-        start_date: Requested start date as ee.Date.
-        end_date: Requested end date as ee.Date.
-
-    Returns:
-        None. Raises ValueError if the date range falls outside the Landsat 5 data extent (archive ends 2012).
-    """
-    validate_collection_date_range(
-        collection_id=L5_SR_COLLECTION,
-        aoi=aoi,
-        start_date=start_date,
-        end_date=end_date,
-        sensor_label="Landsat 5 SR imagery",
-    )
-
-
 def process_l5_image(
     image: ee.Image,
     indices: list[str] | tuple[str, ...] | None = None,

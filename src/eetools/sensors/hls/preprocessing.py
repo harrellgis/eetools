@@ -19,6 +19,32 @@ from eetools.sensors.masking import validate_water_mask_selection
 from eetools.utils import validate_collection_date_range
 
 
+def _harmonize_hls_bands(image: ee.Image, bands: list[str]) -> ee.Image:
+    """Rename HLS bands and retain acquisition time and index."""
+    source = image
+    image = select_base_bands(
+        source,
+        input_bands=bands,
+        output_bands=HLS_COMMON_BANDS,
+    )
+    return ee.Image(image.copyProperties(source, ["system:time_start", "system:index"]))
+
+
+def _process_hls_image(
+    image: ee.Image,
+    bands: list[str],
+    indices: list[str] | tuple[str, ...] | None,
+    domains: list[str] | tuple[str, ...] | None,
+) -> ee.Image:
+    """Harmonize HLS bands, add indices, and copy acquisition time and index."""
+    source = image
+    image = _harmonize_hls_bands(source, bands)
+    image = calc_indices(
+        image=image, band_map=HLS_BAND_MAP, indices=indices, domains=domains
+    )
+    return ee.Image(image.copyProperties(source, ["system:time_start", "system:index"]))
+
+
 def validate_hls_date_range(
     aoi: ee.Geometry, start_date: ee.Date, end_date: ee.Date
 ) -> None:
@@ -80,8 +106,7 @@ def filter_hls_by_native_crs(
 
 
 def harmonize_hls_l30_bands(image: ee.Image) -> ee.Image:
-    """Rename HLSL30 source bands to the common merged HLS band schema (BLUE, GREEN,
-    RED, NIR, SWIR1, SWIR2).
+    """Rename HLSL30 source bands to the common merged HLS band schema.
 
     Args:
         image: HLSL30 ee.Image with original band names B2, B3, B4, B5, B6, B7.
@@ -89,18 +114,11 @@ def harmonize_hls_l30_bands(image: ee.Image) -> ee.Image:
     Returns:
         ee.Image with bands renamed to BLUE, GREEN, RED, NIR, SWIR1, SWIR2, preserving system:time_start and system:index.
     """
-    source = image
-    image = select_base_bands(
-        source,
-        input_bands=HLS_L30_SOURCE_BANDS,
-        output_bands=HLS_COMMON_BANDS,
-    )
-    return ee.Image(image.copyProperties(source, ["system:time_start", "system:index"]))
+    return _harmonize_hls_bands(image, HLS_L30_SOURCE_BANDS)
 
 
 def harmonize_hls_s30_bands(image: ee.Image) -> ee.Image:
-    """Rename HLSS30 source bands to the common merged HLS band schema (BLUE, GREEN,
-    RED, NIR, SWIR1, SWIR2).
+    """Rename HLSS30 source bands to the common merged HLS band schema.
 
     Args:
         image: HLSS30 ee.Image with original band names B2, B3, B4, B8A, B11, B12.
@@ -108,13 +126,7 @@ def harmonize_hls_s30_bands(image: ee.Image) -> ee.Image:
     Returns:
         ee.Image with bands renamed to BLUE, GREEN, RED, NIR, SWIR1, SWIR2, preserving system:time_start and system:index.
     """
-    source = image
-    image = select_base_bands(
-        source,
-        input_bands=HLS_S30_SOURCE_BANDS,
-        output_bands=HLS_COMMON_BANDS,
-    )
-    return ee.Image(image.copyProperties(source, ["system:time_start", "system:index"]))
+    return _harmonize_hls_bands(image, HLS_S30_SOURCE_BANDS)
 
 
 def process_hls_l30_image(
@@ -132,12 +144,7 @@ def process_hls_l30_image(
     Returns:
         ee.Image with harmonized band names and appended index bands, preserving system:time_start and system:index.
     """
-    source = image
-    image = harmonize_hls_l30_bands(source)
-    image = calc_indices(
-        image=image, band_map=HLS_BAND_MAP, indices=indices, domains=domains
-    )
-    return image.copyProperties(source, ["system:time_start", "system:index"])
+    return _process_hls_image(image, HLS_L30_SOURCE_BANDS, indices, domains)
 
 
 def process_hls_s30_image(
@@ -155,12 +162,7 @@ def process_hls_s30_image(
     Returns:
         ee.Image with harmonized band names and appended index bands, preserving system:time_start and system:index.
     """
-    source = image
-    image = harmonize_hls_s30_bands(source)
-    image = calc_indices(
-        image=image, band_map=HLS_BAND_MAP, indices=indices, domains=domains
-    )
-    return image.copyProperties(source, ["system:time_start", "system:index"])
+    return _process_hls_image(image, HLS_S30_SOURCE_BANDS, indices, domains)
 
 
 def get_hls_l30_collection(
@@ -170,8 +172,7 @@ def get_hls_l30_collection(
     indices: list[str] | tuple[str, ...] | None = None,
     domains: list[str] | tuple[str, ...] | None = None,
 ) -> ee.ImageCollection:
-    """Build a processed HLSL30 collection with cloud masking and spectral indices
-    applied.
+    """Build a cloud-masked HLSL30 collection with spectral indices.
 
     Args:
         aoi: Area of interest as ee.Geometry.
@@ -184,7 +185,7 @@ def get_hls_l30_collection(
         ee.ImageCollection of cloud-masked HLSL30 images with harmonized bands and index bands appended.
     """
     return build_cloudfree_hls_l30_col(aoi, start_date, end_date).map(
-        lambda img: process_hls_l30_image(img, indices=indices, domains=domains)
+        lambda img: _process_hls_image(img, HLS_L30_SOURCE_BANDS, indices, domains)
     )
 
 
@@ -195,8 +196,7 @@ def get_hls_s30_collection(
     indices: list[str] | tuple[str, ...] | None = None,
     domains: list[str] | tuple[str, ...] | None = None,
 ) -> ee.ImageCollection:
-    """Build a processed HLSS30 collection with cloud masking and spectral indices
-    applied.
+    """Build a cloud-masked HLSS30 collection with spectral indices.
 
     Args:
         aoi: Area of interest as ee.Geometry.
@@ -209,7 +209,7 @@ def get_hls_s30_collection(
         ee.ImageCollection of cloud-masked HLSS30 images with harmonized bands and index bands appended.
     """
     return build_cloudfree_hls_s30_col(aoi, start_date, end_date).map(
-        lambda img: process_hls_s30_image(img, indices=indices, domains=domains)
+        lambda img: _process_hls_image(img, HLS_S30_SOURCE_BANDS, indices, domains)
     )
 
 

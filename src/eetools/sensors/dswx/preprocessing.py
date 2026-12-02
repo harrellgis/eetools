@@ -10,6 +10,24 @@ from eetools.sensors.dswx.masking import mask_invalid_classes
 from eetools.utils import validate_collection_date_range
 
 
+def _get_dswx_collection(
+    collection_id: str,
+    aoi: ee.Geometry,
+    start_date: ee.Date,
+    end_date: ee.Date,
+    valid_max: int | None,
+) -> ee.ImageCollection:
+    """Filter a DSWx collection; mask WTR codes >= ``valid_max`` unless it is None."""
+    collection = (
+        ee.ImageCollection(collection_id)
+        .filterBounds(aoi)
+        .filterDate(start_date, end_date)
+    )
+    if valid_max is not None:
+        collection = collection.map(lambda img: mask_invalid_classes(img, valid_max))
+    return collection
+
+
 def validate_dswx_hls_date_range(
     aoi: ee.Geometry, start_date: ee.Date, end_date: ee.Date
 ) -> None:
@@ -64,32 +82,27 @@ def get_dswx_hls_collection(
 ) -> ee.ImageCollection:
     """Build an OPERA DSWx-HLS (optical) surface-water collection over the AOI.
 
-    DSWx is a pre-classified product (no spectral indexing). When ``mask_invalid`` is
-    True, snow (252), cloud (253), and ocean (254) mask classes are masked out across
-    all bands so the collection can be composited directly (the catalog example uses
-    ``ee.Reducer.mode()``). The primary band is WTR_Water_classification; BWTR_Binary_water
-    gives a ready binary water layer. Being optical, this product is cloud/snow-limited —
-    use get_dswx_s1_collection for all-weather coverage.
+    The catalog composites this pre-classified product with ee.Reducer.mode(). No spectral indices are calculated.
+    Clouds and snow limit optical coverage. Use get_dswx_s1_collection for all-weather coverage.
 
     Args:
         aoi: Area of interest as ee.Geometry.
         start_date: Collection start date as ee.Date.
         end_date: Collection end date as ee.Date.
-        mask_invalid: If True, mask WTR snow/cloud/ocean classes (>= DSWX_HLS_VALID_MAX) across all bands (default True).
+        mask_invalid: If True (default), mask WTR codes >= DSWX_HLS_VALID_MAX (252) across all bands for compositing.
+            Includes snow (252), cloud (253), and ocean (254).
 
     Returns:
-        ee.ImageCollection of DSWx-HLS images filtered to the AOI and date range, with invalid mask classes removed when mask_invalid is True.
+        DSWx-HLS images filtered by AOI and dates, with primary band WTR_Water_classification and binary water band BWTR_Binary_water.
     """
     validate_dswx_hls_date_range(aoi, start_date, end_date)
-
-    col = (
-        ee.ImageCollection(DSWX_HLS_COLLECTION)
-        .filterBounds(aoi)
-        .filterDate(start_date, end_date)
+    return _get_dswx_collection(
+        DSWX_HLS_COLLECTION,
+        aoi,
+        start_date,
+        end_date,
+        DSWX_HLS_VALID_MAX if mask_invalid else None,
     )
-    if mask_invalid:
-        col = col.map(lambda img: mask_invalid_classes(img, DSWX_HLS_VALID_MAX))
-    return col
 
 
 def get_dswx_s1_collection(
@@ -100,30 +113,24 @@ def get_dswx_s1_collection(
 ) -> ee.ImageCollection:
     """Build an OPERA DSWx-S1 (radar) surface-water collection over the AOI.
 
-    DSWx is a pre-classified product (no spectral indexing). Because it is radar-derived,
-    it maps water irrespective of cloud or daylight — the advantage over DSWx-HLS for
-    flood/storm mapping. When ``mask_invalid`` is True, HAND (250), layover/shadow (251),
-    and ocean (254) mask classes are masked out across all bands so the collection can be
-    composited directly (the catalog example uses ``ee.Reducer.max()``). Note the mask
-    threshold (250) differs from DSWx-HLS (252). Inland open water is mapped only above
-    ~3 ha and ~200 m width; smaller/narrower water is missed.
+    Radar maps water through clouds and in darkness for flood and storm mapping, with an inland open-water minimum of roughly 3 ha and 200 m width.
+    The catalog composites this pre-classified product with ee.Reducer.max(). No spectral indices are calculated.
 
     Args:
         aoi: Area of interest as ee.Geometry.
         start_date: Collection start date as ee.Date.
         end_date: Collection end date as ee.Date.
-        mask_invalid: If True, mask WTR HAND/layover-shadow/ocean classes (>= DSWX_S1_VALID_MAX) across all bands (default True).
+        mask_invalid: If True (default), mask WTR codes >= DSWX_S1_VALID_MAX (250) across all bands for compositing.
+            Includes HAND (250), layover/shadow (251), and ocean (254). The HLS threshold is 252.
 
     Returns:
         ee.ImageCollection of DSWx-S1 images filtered to the AOI and date range, with invalid mask classes removed when mask_invalid is True.
     """
     validate_dswx_s1_date_range(aoi, start_date, end_date)
-
-    col = (
-        ee.ImageCollection(DSWX_S1_COLLECTION)
-        .filterBounds(aoi)
-        .filterDate(start_date, end_date)
+    return _get_dswx_collection(
+        DSWX_S1_COLLECTION,
+        aoi,
+        start_date,
+        end_date,
+        DSWX_S1_VALID_MAX if mask_invalid else None,
     )
-    if mask_invalid:
-        col = col.map(lambda img: mask_invalid_classes(img, DSWX_S1_VALID_MAX))
-    return col

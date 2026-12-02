@@ -281,17 +281,6 @@ def test_calc_mtci_value_with_red_edge_bands(ee_session, first_value):
     assert first_value(out, "MTCI") == pytest.approx((0.35 - 0.20) / (0.20 - 0.10))
 
 
-def test_calc_veg_indices_band_set(synthetic_reflectance_image, reflectance_band_map):
-    from eetools.sensors.indices import calc_veg_indices
-
-    out = calc_veg_indices(synthetic_reflectance_image, band_map=reflectance_band_map)
-    names = out.bandNames().getInfo()
-    for band in ["NDVI", "kNDVI_fixed", "Fpar", "EVI", "NDWI", "MNDWI", "SAVI"]:
-        assert band in names
-    # calc_veg_indices does not add the disturbance/moisture indices.
-    assert "NBR" not in names
-
-
 def test_select_base_bands_selects_subset(synthetic_reflectance_image):
     from eetools.sensors.indices import select_base_bands
 

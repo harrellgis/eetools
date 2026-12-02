@@ -35,28 +35,6 @@ def build_l8_non_water_mask(
     )
 
 
-def get_l8_sr_cld_col(
-    aoi: ee.Geometry, start_date: ee.Date, end_date: ee.Date
-) -> ee.ImageCollection:
-    """Filter the Landsat 8 SR collection to the AOI, date range, and cloud-cover
-    threshold.
-
-    Args:
-        aoi: Area of interest as ee.Geometry.
-        start_date: Collection start date as ee.Date.
-        end_date: Collection end date as ee.Date.
-
-    Returns:
-        ee.ImageCollection of Landsat 8 SR images passing the CLOUD_COVER filter.
-    """
-    return (
-        ee.ImageCollection(L8_SR_COLLECTION)
-        .filterBounds(aoi)
-        .filterDate(start_date, end_date)
-        .filter(ee.Filter.lte("CLOUD_COVER", L8_CLOUD_FILTER))
-    )
-
-
 def add_cld_shdw_mask(image: ee.Image) -> ee.Image:
     """Add a 'cloudmask' band derived from Landsat 8 C2 L2 QA_PIXEL and QA_RADSAT bands.
 

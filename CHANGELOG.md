@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+- `add_kndvi_est_to_collection` and `add_kndvi_temp_est_to_collection`. Use `calc_kndvi_est_sigma` when mapping over the collection, or compute a shared sigma with `calc_kndvi_temp_est_sigma` and map `calc_kndvi_fixed_sigma` (#122)
+- `calc_veg_indices` and `VEG_CORE_INDICES`. Use `calc_indices(..., indices=["NDVI", "kNDVI_fixed", "Fpar", "EVI", "NDWI", "MNDWI", "SAVI"])` (#122)
+- `join_collections`. Join collections inline with `ee.Join` (#122)
+- `validate_l5_sr_date_range`, `validate_l7_sr_date_range`, `validate_l8_sr_date_range`, and `validate_l9_sr_date_range`. Use `utils.validate_collection_date_range` (#122)
+- `get_l8_sr_cld_col`. Use `build_cloudfree_landsat_col` or `get_l8_sr_collection` (#122)
+
 ## [0.19.0] - 2026-12-02
 
 ### Added

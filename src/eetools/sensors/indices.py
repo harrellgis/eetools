@@ -417,103 +417,6 @@ def calc_kndvi_temp_est_sigma(
     return sigma_image.rename("sigma_temp_est")
 
 
-##################### Collection-level kNDVI helpers ####################
-def add_kndvi_est_to_collection(
-    collection: ee.ImageCollection,
-    aoi: ee.Geometry,
-    red_band: str,
-    nir_band: str,
-    scale: int,
-    max_pixels: int = 1_000_000_000,
-    tile_scale: int = 4,
-    crs: str | None = None,
-    best_effort: bool = False,
-) -> ee.ImageCollection:
-    """Add a per-image estimated-sigma kNDVI band to every image in a collection.
-
-    Args:
-        collection: ee.ImageCollection to process.
-        aoi: Area of interest as ee.Geometry used for per-image sigma estimation.
-        red_band: Name of the red reflectance band.
-        nir_band: Name of the near-infrared reflectance band.
-        scale: Pixel scale in metres for sigma reduction.
-        max_pixels: Maximum number of pixels for each sigma reduction (default 1_000_000_000).
-        tile_scale: EE tileScale parameter to avoid memory limits (default 4).
-        crs: Optional CRS string for the sigma reduction; uses the image's native CRS if None.
-        best_effort: If True, allows EE to use a coarser scale to avoid memory errors (default False).
-
-    Returns:
-        ee.ImageCollection with 'kNDVI_est' appended to each image.
-    """
-
-    def _add_band(image: ee.Image) -> ee.Image:
-        red = image.select(red_band)
-        nir = image.select(nir_band)
-        sigma_image = nir.add(red).multiply(0.5).rename("sigma")
-
-        reduce_kwargs = {
-            "reducer": ee.Reducer.median(),
-            "geometry": aoi,
-            "scale": scale,
-            "maxPixels": max_pixels,
-            "tileScale": tile_scale,
-            "bestEffort": best_effort,
-        }
-        if crs is not None:
-            reduce_kwargs["crs"] = crs
-
-        sigma_raw = sigma_image.reduceRegion(**reduce_kwargs).get("sigma")
-        sigma = ee.Number(ee.Algorithms.If(sigma_raw, sigma_raw, SIGMA))
-
-        kndvi_est = calc_kndvi_fixed_sigma(
-            image=image,
-            red_band=red_band,
-            nir_band=nir_band,
-            sigma=sigma,
-            output_band="kNDVI_est",
-        )
-        return image.addBands(kndvi_est)
-
-    return ee.ImageCollection(collection).map(_add_band)
-
-
-def add_kndvi_temp_est_to_collection(
-    collection: ee.ImageCollection,
-    red_band: str,
-    nir_band: str,
-    reducer: ee.Reducer | None = None,
-) -> ee.ImageCollection:
-    """Add a temporally estimated-sigma kNDVI band to every image in a collection.
-
-    Args:
-        collection: ee.ImageCollection to process; used both to derive the temporal sigma and as the output base.
-        red_band: Name of the red reflectance band.
-        nir_band: Name of the near-infrared reflectance band.
-        reducer: ee.Reducer used to collapse the sigma time series; defaults to ee.Reducer.mean().
-
-    Returns:
-        ee.ImageCollection with 'kNDVI_temp_est' appended to each image, computed using the collection-wide sigma image.
-    """
-    sigma_image = calc_kndvi_temp_est_sigma(
-        collection=collection,
-        red_band=red_band,
-        nir_band=nir_band,
-        reducer=reducer,
-    )
-
-    def _add_kndvi(image: ee.Image) -> ee.Image:
-        kndvi = calc_kndvi_fixed_sigma(
-            image=image,
-            red_band=red_band,
-            nir_band=nir_band,
-            sigma=sigma_image,
-            output_band="kNDVI_temp_est",
-        )
-        return image.addBands(kndvi)
-
-    return collection.map(_add_kndvi)
-
-
 ##################### Additional ASI indices ####################
 # Vegetation
 def calc_gndvi(
@@ -1230,17 +1133,6 @@ DEFAULT_INDICES: tuple[str, ...] = (
     "NDRE",
 )
 
-# The smaller vegetation/water core used by calc_veg_indices.
-VEG_CORE_INDICES: tuple[str, ...] = (
-    "NDVI",
-    "kNDVI_fixed",
-    "Fpar",
-    "EVI",
-    "NDWI",
-    "MNDWI",
-    "SAVI",
-)
-
 
 ##################### Generic multi-index helpers ####################
 def resolve_index_names(
@@ -1336,20 +1228,6 @@ def calc_indices(
     # EE's addBands accepts a list of single-band images at runtime; the stub
     # only types a single image-like, so the list arg is flagged.
     return image.addBands(index_bands)  # type: ignore[arg-type]
-
-
-def calc_veg_indices(image: ee.Image, band_map: dict) -> ee.Image:
-    """Add the core vegetation and water indices (NDVI, kNDVI_fixed, Fpar, EVI, NDWI,
-    MNDWI, SAVI) to an image.
-
-    Args:
-        image: ee.Image containing reflectance bands referenced by band_map.
-        band_map: Dict mapping logical keys ('nir', 'red', 'blue', 'green', 'swir1') to band names in the image.
-
-    Returns:
-        ee.Image with the original bands plus NDVI, kNDVI_fixed, Fpar, EVI, NDWI, MNDWI, and SAVI appended.
-    """
-    return calc_indices(image, band_map, indices=VEG_CORE_INDICES)
 
 
 def select_base_bands(

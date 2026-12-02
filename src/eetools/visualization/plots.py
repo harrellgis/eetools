@@ -4,6 +4,28 @@ import pandas as pd
 import seaborn as sns
 
 
+def _sorted_by_date(df: pd.DataFrame, date_col: str) -> pd.DataFrame:
+    """Copy ``df`` with ``date_col`` parsed to datetime and rows sorted by it."""
+    d = df.copy()
+    d[date_col] = pd.to_datetime(d[date_col])
+    return d.sort_values(date_col)
+
+
+def _finish_axes(ax, title: str, ylabel: str, month_interval: int | None, legend: bool):
+    """Title, axis labels and grid; monthly date ticks and a legend when requested."""
+    ax.set_title(title, pad=12)
+    ax.set_xlabel("Date", labelpad=10)
+    ax.set_ylabel(ylabel, labelpad=10)
+    ax.grid(True)
+    if month_interval is not None:
+        ax.xaxis.set_major_locator(mdates.MonthLocator(interval=month_interval))
+        ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %Y"))
+        plt.xticks(rotation=45)
+    if legend:
+        ax.legend(title="Metric")
+    plt.tight_layout()
+
+
 def add_year_shading(
     ax,
     dry_start: str,
@@ -90,20 +112,12 @@ def plot_single_metric_annually(
     Returns:
         tuple of (matplotlib.figure.Figure, matplotlib.axes.Axes).
     """
-    d = df.copy()
-    d[date_col] = pd.to_datetime(d[date_col])
-    d = d.sort_values(date_col)
-
+    d = _sorted_by_date(df, date_col)
     fig, ax = plt.subplots(figsize=figsize)
 
     sns.lineplot(data=d, x=date_col, y=metric_col, linewidth=2, ax=ax)
 
-    ax.set_title(title, pad=12)
-    ax.set_xlabel("Date", labelpad=10)
-    ax.set_ylabel(metric_col, labelpad=10)
-    ax.grid(True)
-
-    plt.tight_layout()
+    _finish_axes(ax, title, metric_col, None, legend=False)
 
     return fig, ax
 
@@ -130,24 +144,12 @@ def plot_single_metric_monthly(
     Returns:
         tuple of (matplotlib.figure.Figure, matplotlib.axes.Axes).
     """
-    d = df.copy()
-    d[date_col] = pd.to_datetime(d[date_col])
-    d = d.sort_values(date_col)
-
+    d = _sorted_by_date(df, date_col)
     fig, ax = plt.subplots(figsize=figsize)
 
     sns.lineplot(data=d, x=date_col, y=metric_col, linewidth=1.8, ax=ax)
 
-    ax.set_title(title, pad=12)
-    ax.set_xlabel("Date", labelpad=10)
-    ax.set_ylabel(metric_col, labelpad=10)
-    ax.grid(True)
-
-    ax.xaxis.set_major_locator(mdates.MonthLocator(interval=month_interval))
-    ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %Y"))
-    plt.xticks(rotation=45)
-
-    plt.tight_layout()
+    _finish_axes(ax, title, metric_col, month_interval, legend=False)
 
     return fig, ax
 
@@ -174,22 +176,13 @@ def plot_multi_metric_annually(
     if metric_col is None:
         raise ValueError("metric_col must be a list or tuple of metric column names.")
 
-    d = df.copy()
-    d[date_col] = pd.to_datetime(d[date_col])
-    d = d.sort_values(date_col)
-
+    d = _sorted_by_date(df, date_col)
     fig, ax = plt.subplots(figsize=figsize)
 
     for col in metric_col:
         sns.lineplot(data=d, x=date_col, y=col, label=col, linewidth=2, ax=ax)
 
-    ax.set_title(title, pad=12)
-    ax.set_xlabel("Date", labelpad=10)
-    ax.set_ylabel("Metric Value", labelpad=10)
-    ax.grid(True)
-    ax.legend(title="Metric")
-
-    plt.tight_layout()
+    _finish_axes(ax, title, "Metric Value", None, legend=True)
 
     return fig, ax
 
@@ -219,25 +212,12 @@ def plot_multi_metric_monthly(
     if metric_col is None:
         raise ValueError("metric_col must be a list or tuple of metric column names.")
 
-    d = df.copy()
-    d[date_col] = pd.to_datetime(d[date_col])
-    d = d.sort_values(date_col)
-
+    d = _sorted_by_date(df, date_col)
     fig, ax = plt.subplots(figsize=figsize)
 
     for col in metric_col:
         sns.lineplot(data=d, x=date_col, y=col, label=col, linewidth=1.8, ax=ax)
 
-    ax.set_title(title, pad=12)
-    ax.set_xlabel("Date", labelpad=10)
-    ax.set_ylabel("Metric Value", labelpad=10)
-    ax.grid(True)
-
-    ax.xaxis.set_major_locator(mdates.MonthLocator(interval=month_interval))
-    ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %Y"))
-    plt.xticks(rotation=45)
-
-    ax.legend(title="Metric")
-    plt.tight_layout()
+    _finish_axes(ax, title, "Metric Value", month_interval, legend=True)
 
     return fig, ax

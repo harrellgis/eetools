@@ -17,6 +17,18 @@ from eetools.sensors.masking import apply_water_mask as apply_water_mask
 apply_cld_shdw_mask = _masking.apply_cloud_mask
 
 
+def _get_hls_col(
+    aoi: ee.Geometry, start_date: ee.Date, end_date: ee.Date, collection_id: str
+) -> ee.ImageCollection:
+    """Filter an HLS collection by AOI, dates, and cloud coverage."""
+    return (
+        ee.ImageCollection(collection_id)
+        .filterBounds(aoi)
+        .filterDate(start_date, end_date)
+        .filter(ee.Filter.lte("CLOUD_COVERAGE", HLS_CLOUD_FILTER))
+    )
+
+
 def build_hls_non_water_mask(
     hls_collection: ee.ImageCollection,
     mndwi_thresh: float = 0.1,
@@ -42,8 +54,7 @@ def build_hls_non_water_mask(
 def get_hls_l30_col(
     aoi: ee.Geometry, start_date: ee.Date, end_date: ee.Date
 ) -> ee.ImageCollection:
-    """Filter the HLSL30 collection to the AOI, date range, and cloud-coverage
-    threshold.
+    """Filter HLSL30 by AOI, dates, and cloud coverage.
 
     Args:
         aoi: Area of interest as ee.Geometry.
@@ -53,19 +64,13 @@ def get_hls_l30_col(
     Returns:
         ee.ImageCollection of HLSL30 images passing the CLOUD_COVERAGE filter.
     """
-    return (
-        ee.ImageCollection(HLS_L30_COLLECTION)
-        .filterBounds(aoi)
-        .filterDate(start_date, end_date)
-        .filter(ee.Filter.lte("CLOUD_COVERAGE", HLS_CLOUD_FILTER))
-    )
+    return _get_hls_col(aoi, start_date, end_date, HLS_L30_COLLECTION)
 
 
 def get_hls_s30_col(
     aoi: ee.Geometry, start_date: ee.Date, end_date: ee.Date
 ) -> ee.ImageCollection:
-    """Filter the HLSS30 collection to the AOI, date range, and cloud-coverage
-    threshold.
+    """Filter HLSS30 by AOI, dates, and cloud coverage.
 
     Args:
         aoi: Area of interest as ee.Geometry.
@@ -75,12 +80,7 @@ def get_hls_s30_col(
     Returns:
         ee.ImageCollection of HLSS30 images passing the CLOUD_COVERAGE filter.
     """
-    return (
-        ee.ImageCollection(HLS_S30_COLLECTION)
-        .filterBounds(aoi)
-        .filterDate(start_date, end_date)
-        .filter(ee.Filter.lte("CLOUD_COVERAGE", HLS_CLOUD_FILTER))
-    )
+    return _get_hls_col(aoi, start_date, end_date, HLS_S30_COLLECTION)
 
 
 def add_fmask_cloud_mask(image: ee.Image) -> ee.Image:

@@ -11,6 +11,22 @@ import pytest
 pytestmark = pytest.mark.ee
 
 
+def test_linear_to_db_preserves_band_and_time(ee_session, first_value):
+    from eetools.utils import db_to_linear, linear_to_db
+
+    millis = 1_687_000_000_000
+    image = ee_session.Image.constant(0.1).rename("HV").set("system:time_start", millis)
+    db = linear_to_db(image)
+    assert db.bandNames().getInfo() == ["HV"]
+    assert first_value(db, "HV") == pytest.approx(-10)
+    assert db.get("system:time_start").getInfo() == millis
+
+    power = db_to_linear(db)
+    assert power.bandNames().getInfo() == ["HV"]
+    assert first_value(power, "HV") == pytest.approx(0.1)
+    assert power.get("system:time_start").getInfo() == millis
+
+
 def test_add_year_month(ee_session, first_value):
     from eetools.utils import add_year_month
 

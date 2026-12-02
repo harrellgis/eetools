@@ -5,18 +5,12 @@ from eetools.constants import (
     S1_TIMESCAN_INPUT_BANDS,
     S1_TIMESCAN_STATS,
 )
+from eetools.utils import db_to_linear as db_to_linear
+from eetools.utils import get_season_window, validate_season_months
 
 # --------------------------------------------------------------------------- #
 # Private helpers                                                              #
 # --------------------------------------------------------------------------- #
-
-
-def _validate_season_months(season_months: tuple[int, int]) -> None:
-    start_month, end_month = season_months
-    if not (1 <= start_month <= end_month <= 12):
-        raise ValueError(
-            f"season_months must satisfy 1 <= start <= end <= 12; got {season_months}"
-        )
 
 
 def _timescan_reducer() -> ee.Reducer:
@@ -31,19 +25,6 @@ def _timescan_reducer() -> ee.Reducer:
 # --------------------------------------------------------------------------- #
 # Backscatter conversions                                                      #
 # --------------------------------------------------------------------------- #
-
-
-def db_to_linear(image: ee.Image) -> ee.Image:
-    """Convert Sentinel-1 backscatter from decibels to linear power (10^(dB/10)).
-
-    Args:
-        image: ee.Image of backscatter bands in dB (e.g. VV, VH).
-
-    Returns:
-        ee.Image of the same bands in linear power, with band names and system:time_start preserved.
-    """
-    linear = ee.Image.constant(10).pow(image.divide(10)).rename(image.bandNames())
-    return ee.Image(linear.copyProperties(image, ["system:time_start"]))
 
 
 def add_polarization_ratios(image: ee.Image) -> ee.Image:
@@ -134,26 +115,24 @@ def build_seasonal_s1_timescan(
 ) -> ee.Image:
     """Build a Sentinel-1 timescan for one season of one year, with season-suffixed bands.
 
-    Filters the collection to months [season_months[0], season_months[1]] (inclusive)
-    of ``year``, runs :func:`build_s1_timescan`, and appends ``_<season_name>`` to
-    every band (e.g. ``VV_min_wet``) so wet and dry timescans can be stacked. Pass
-    ``eetools.constants.SEASON_WET`` / ``SEASON_DRY`` as ``season_months`` for the
-    default East-African seasons.
+    Filter to the inclusive month window and run :func:`build_s1_timescan`.
+    Append the season to every band (e.g. ``VV_min_wet``) so wet and dry timescans can be stacked.
 
     Args:
         collection: ee.ImageCollection of Sentinel-1 images with VV and VH backscatter bands in dB (e.g. from get_s1_grd_collection).
         year: Calendar year of the season.
-        season_months: (start_month, end_month) as 1-based integers, inclusive; both must fall within the same calendar year (cross-year seasons such as Nov–Jan are not supported).
+        season_months: (start_month, end_month) as 1-based integers, inclusive; both must fall within one calendar year. Use ``eetools.constants.SEASON_WET`` or ``SEASON_DRY`` for the default East-African seasons.
         season_name: Season label used as the band suffix and stored as the 'season' property (e.g. 'wet', 'dry').
 
     Returns:
-        ee.Image with the 25 S1_TIMESCAN_BANDS suffixed with ``_<season_name>``, carrying system:time_start (season start), year, season, season_months, and image_count properties. Raises ValueError if season_months is not a valid (start, end) pair with 1 ≤ start ≤ end ≤ 12.
-    """
-    _validate_season_months(season_months)
-    start_month, end_month = season_months
+        ee.Image with the 25 S1_TIMESCAN_BANDS suffixed with ``_<season_name>``, carrying system:time_start (season start), year, season, season_months, and image_count properties.
 
-    window_start = ee.Date.fromYMD(year, start_month, 1)
-    window_end = ee.Date.fromYMD(year, end_month, 1).advance(1, "month")
+    Raises:
+        ValueError: If season_months is not a pair with 1 ≤ start ≤ end ≤ 12.
+    """
+    start_month, end_month = validate_season_months(season_months, "season_months")
+
+    window_start, window_end = get_season_window(year, start_month, end_month)
     seasonal = ee.ImageCollection(collection).filterDate(window_start, window_end)
 
     timescan = build_s1_timescan(seasonal).rename(

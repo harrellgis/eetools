@@ -7,13 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Removed
-- Unused constants: the S2, HLS, L8, L9 and TM `*_INDEX_BANDS` and `*_ALL_BANDS` lists. Use `resolve_index_names(<SENSOR>_BAND_MAP)`; for the full set prepend `S2_BANDS`, `HLS_COMMON_BANDS`, `L8_BANDS`/`L9_BANDS` or `TM_BANDS`. Also `DEFAULT_FILE_FORMAT`, `TERRACLIMATE_CLIMATOLOGY_BANDS` and `LANDTRENDR_NORMALIZED_INDICES` (for an index's loss sign use `LANDTRENDR_DIST_DIR.get(index, LANDTRENDR_DEFAULT_DIST_DIR)`) (#125)
+## [0.20.0] - 2026-12-02
 
 ### Changed
 - `google-cloud-storage` and `python-dotenv` are imported directly, with no `ImportError` fallback; both are always installed (#123)
 
 ### Removed
+- Unused constants: the S2, HLS, L8, L9 and TM `*_INDEX_BANDS` and `*_ALL_BANDS` lists. Use `resolve_index_names(<SENSOR>_BAND_MAP)`; for the full set prepend `S2_BANDS`, `HLS_COMMON_BANDS`, `L8_BANDS`/`L9_BANDS` or `TM_BANDS`. Also `DEFAULT_FILE_FORMAT`, `TERRACLIMATE_CLIMATOLOGY_BANDS` and `LANDTRENDR_NORMALIZED_INDICES` (for an index's loss sign use `LANDTRENDR_DIST_DIR.get(index, LANDTRENDR_DEFAULT_DIST_DIR)`) (#125)
 - `io.fetch_stack`, a single-back-end wrapper around `export_image_to_gcs` with no callers. Call `export_image_to_gcs(image, region, ...)` directly (#124)
 - The `gcs` extra. `google-cloud-storage` is a core dependency (and required by `earthengine-api`); drop `[gcs]` from dependents (#123)
 - `add_kndvi_est_to_collection` and `add_kndvi_temp_est_to_collection`. Map `img.addBands(calc_kndvi_est_sigma(img, ...))`, or compute `calc_kndvi_temp_est_sigma` once and map `img.addBands(calc_kndvi_fixed_sigma(img, ..., sigma=sigma, output_band="kNDVI_temp_est"))`. `calc_kndvi_est_sigma` has no `crs` or `best_effort` (#122)

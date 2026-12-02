@@ -8,19 +8,15 @@ def mask_to_cover_types(
     cover_types: list[int],
     label_band: str = DW_LABEL_BAND,
 ) -> ee.Image:
-    """Mask a Dynamic World image to only the requested land-cover label classes.
-
-    Keeps pixels whose ``label`` band equals one of ``cover_types`` and masks the rest
-    across all bands, so the result retains only the requested cover types (e.g.
-    ``[0, 3]`` for water + flooded vegetation).
+    """Keep only pixels with the requested Dynamic World land-cover classes.
 
     Args:
-        image: Dynamic World ee.Image carrying the integer ``label`` band (class codes 0-8) and the probability bands.
-        cover_types: Non-empty list of Dynamic World class integers (0-8) to keep; see constants.DW_CLASSES for the code-to-name mapping.
-        label_band: Name of the argmax label band (default DW_LABEL_BAND).
+        image: Dynamic World source with the label and probability bands.
+        cover_types: Nonempty class codes 0–8 (e.g. [0, 3] for water and flooded vegetation); see constants.DW_CLASSES.
+        label_band: Argmax class label band name, default DW_LABEL_BAND.
 
     Returns:
-        ee.Image with pixels outside ``cover_types`` masked across all bands, preserving image properties.
+        All bands masked outside the selected classes, with image properties preserved.
 
     Raises:
         ValueError: If cover_types is empty.

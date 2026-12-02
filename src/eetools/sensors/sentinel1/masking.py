@@ -27,19 +27,15 @@ def apply_speckle_filter(
     image: ee.Image,
     radius_m: float = S1_SPECKLE_RADIUS_M,
 ) -> ee.Image:
-    """Apply a focal-median speckle filter to Sentinel-1 backscatter.
-
-    GRD scenes are calibrated and terrain-corrected but not speckle-filtered. A focal
-    median suppresses speckle while preserving edges and, because the median commutes
-    with the monotonic dB log transform, it is unbiased in dB (unlike a focal mean,
-    which would need to be computed in linear power space to avoid bias).
+    """Apply an edge-preserving focal median to suppress Sentinel-1 speckle.
+    The median works directly in dB; a focal mean requires linear power.
 
     Args:
-        image: Sentinel-1 GRD ee.Image with backscatter bands in dB.
-        radius_m: Focal-median neighbourhood radius in metres (default S1_SPECKLE_RADIUS_M).
+        image: Calibrated, terrain-corrected Sentinel-1 GRD backscatter in dB.
+        radius_m: Neighbourhood radius in metres, default S1_SPECKLE_RADIUS_M.
 
     Returns:
-        ee.Image of the speckle-filtered backscatter with the original band names and system:time_start preserved.
+        Filtered backscatter with original band names and system:time_start preserved.
     """
     source = image
     filtered = image.focalMedian(radius=radius_m, units="meters")

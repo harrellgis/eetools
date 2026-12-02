@@ -1,23 +1,5 @@
-"""Generic spectral-index functions.
-
-These follow the Awesome Spectral Indices (ASI) standard — Montero et al. 2023,
-*Scientific Data* (doi:10.1038/s41597-023-02096-0) — the catalogue behind the
-``spyndex``/``eemont`` ecosystem. eetools computes them natively (server-side
-``ee.Image`` ops) rather than depending on spyndex; each function's docstring records
-the canonical ASI ``short_name`` and the original-paper reference so the formulas stay
-traceable to the standard.
-
-The ``band_map`` keys used throughout are a relabeling of ASI's standardized band
-letters, so an index defined once works on any sensor:
-
-    B = blue, G = green, R = red, RE1 = red_edge, N = nir, S1 = swir1, S2 = swir2
-
-(see ``eetools.constants.ASI_BAND_LETTERS``).
-
-Three names deliberately diverge from ASI — read the per-function notes before relying
-on them: ``NDWI`` here is McFeeters open-water, NOT ASI's Gao moisture ``NDWI``; ``NDRE``
-is ASI's ``NDREI``; and ``kNDVI`` uses the σ-parameterized RBF form, not ASI's
-``tanh(NDVI²)`` shortcut. ``Fpar`` is not an ASI index at all.
+"""Calculate sensor-agnostic spectral indices following Awesome Spectral Indices (doi:10.1038/s41597-023-02096-0).
+See ASI_BAND_LETTERS for logical keys. NDWI is McFeeters open-water NDWI, NDRE is ASI NDREI, kNDVI uses a σ-parameterized RBF, and Fpar is outside ASI.
 """
 
 from collections.abc import Callable
@@ -263,26 +245,19 @@ def calc_bsi(
     blue_band: str,
     output_band: str = "BSI",
 ) -> ee.Image:
-    """Calculate the Bare Soil Index (BSI) to highlight exposed/bare soil against
-    vegetation.
-
+    """Calculate the Bare Soil Index (ASI BSI, doi:10.1016/S0034-4257(03)00146-7).
     BSI = ((SWIR1 + RED) - (NIR + BLUE)) / ((SWIR1 + RED) + (NIR + BLUE)).
 
-    Uses .expression() rather than normalizedDifference because the numerator and
-    denominator are band sums and BSI is validly negative over vegetated surfaces.
-
     Args:
-        image: ee.Image containing at least swir1_band, red_band, nir_band, and blue_band.
-        swir1_band: Name of the SWIR1 reflectance band.
-        red_band: Name of the red reflectance band.
-        nir_band: Name of the near-infrared reflectance band.
-        blue_band: Name of the blue reflectance band.
-        output_band: Name of the output BSI band (default 'BSI').
+        image: Source containing the four reflectance bands.
+        swir1_band: Shortwave infrared 1 reflectance band name.
+        red_band: Red reflectance band name.
+        nir_band: Near-infrared reflectance band name.
+        blue_band: Blue reflectance band name.
+        output_band: Name for the index band, default 'BSI'.
 
     Returns:
-        ee.Image with a single band named output_band containing BSI values in [-1, 1].
-
-    ASI: BSI (doi:10.1016/S0034-4257(03)00146-7).
+        One index band in [-1, 1], with valid negative values over vegetation.
     """
     return image.expression(
         "((swir1 + red) - (nir + blue)) / ((swir1 + red) + (nir + blue))",
@@ -632,27 +607,18 @@ def calc_msavi2(
     red_band: str,
     output_band: str = "MSAVI2",
 ) -> ee.Image:
-    """Calculate the second Modified Soil-Adjusted Vegetation Index (MSAVI2), a self-
-    adjusting soil-robust greenness index for sparse-vegetation / high-soil-background
-    scenes.
-
+    """Calculate the self-adjusting Modified Soil-Adjusted Vegetation Index for sparse vegetation.
     MSAVI2 = (2*NIR + 1 - sqrt((2*NIR + 1)^2 - 8*(NIR - RED))) / 2.
-
-    Unlike SAVI it needs no tunable L — the soil-adjustment is derived inductively — which
-    suits mixed grassland/bare-soil conditions where a fixed L is hard to choose. Uses
-    .expression() (a square root over band sums, not a normalized difference).
+    This is ASI MSAVI (Qi et al. 1994, doi:10.1016/0034-4257(94)90134-1) and needs no soil-adjustment parameter L.
 
     Args:
-        image: ee.Image containing at least nir_band and red_band.
-        nir_band: Name of the near-infrared reflectance band.
-        red_band: Name of the red reflectance band.
-        output_band: Name of the output MSAVI2 band (default 'MSAVI2').
+        image: Source containing the near-infrared and red reflectance bands.
+        nir_band: Near-infrared reflectance band name.
+        red_band: Red reflectance band name.
+        output_band: Name for the index band, default 'MSAVI2'.
 
     Returns:
-        ee.Image with a single band named output_band containing MSAVI2 values.
-
-    ASI: MSAVI — ASI's short_name for this Qi et al. 1994 self-adjusting form
-        (doi:10.1016/0034-4257(94)90134-1); eetools keeps the band name 'MSAVI2'.
+        One band of MSAVI2 greenness values.
     """
     return image.expression(
         "(2 * nir + 1 - sqrt((2 * nir + 1) ** 2 - 8 * (nir - red))) / 2",
@@ -669,25 +635,17 @@ def calc_ci_red_edge(
     red_edge_band: str,
     output_band: str = "CIred_edge",
 ) -> ee.Image:
-    """Calculate the red-edge Chlorophyll Index (CIred_edge), a canopy-chlorophyll / vigor
-    proxy from the NIR / red-edge ratio.
-
-    CIred_edge = (NIR / RE1) - 1.
-
-    Uses .expression() (a band ratio, not a normalized difference) and, like NDRE, needs a
-    red-edge band, so it computes only where the band map has 'red_edge' (Sentinel-2, HLS S30).
+    """Calculate the red-edge Chlorophyll Index, a proxy for canopy chlorophyll and vigor.
+    CIred_edge = (NIR / RE1) - 1 (ASI CIRE, doi:10.1078/0176-1617-00887).
 
     Args:
-        image: ee.Image containing at least nir_band and red_edge_band.
-        nir_band: Name of the near-infrared reflectance band.
-        red_edge_band: Name of the red-edge (RE1) reflectance band.
-        output_band: Name of the output CIred_edge band (default 'CIred_edge').
+        image: Source with NIR and red-edge reflectance, such as Sentinel-2 or HLS S30.
+        nir_band: Near-infrared reflectance band name.
+        red_edge_band: Red-edge (RE1) reflectance band name.
+        output_band: Name for the index band, default 'CIred_edge'.
 
     Returns:
-        ee.Image with a single band named output_band containing CIred_edge values.
-
-    ASI: CIRE — the Chlorophyll Index Red Edge (doi:10.1078/0176-1617-00887); eetools keeps
-        the band name 'CIred_edge'.
+        One band of CIred_edge values.
     """
     return image.expression(
         "(nir / re1) - 1",
@@ -1290,28 +1248,19 @@ def resolve_index_names(
     indices: list[str] | tuple[str, ...] | None = None,
     domains: list[str] | tuple[str, ...] | None = None,
 ) -> list[str]:
-    """Resolve an index selection to the ordered list of names that can be computed.
-
-    Selection semantics:
-      * ``indices`` and ``domains`` both None -> the default harmonized core (DEFAULT_INDICES).
-      * ``domains`` -> every registered index whose domain is requested (registry order).
-      * ``indices`` -> those specific names (appended after any domain matches).
-    Indices pulled in via the default set or via ``domains`` are silently skipped when the
-    ``band_map`` lacks their required keys (so red-edge indices drop on non-S2 sensors).
-    Indices named explicitly in ``indices`` must be computable: an unknown name, or one whose
-    required band_map keys are absent, raises ValueError.
+    """Resolve an index selection against the available sensor bands.
+    Use DEFAULT_INDICES when both selections are None.
 
     Args:
-        band_map: Dict mapping logical keys to band names; its keys determine availability.
-        indices: Explicit index names to include (must be computable), or None.
-        domains: Domains to include all registered indices for (skip-if-unavailable), or None.
+        band_map: Logical keys mapped to band names; missing keys exclude default and domain matches.
+        indices: Explicit computable index names, appended after domain matches; None adds no explicit names.
+        domains: Domains to include in registry order; None adds no domain matches.
 
     Returns:
-        Ordered, de-duplicated list of index names to compute.
+        Ordered, de-duplicated names of computable indices.
 
     Raises:
-        ValueError: if a domain is unknown, an explicit index name is unknown, or an
-            explicitly requested index requires band_map keys this sensor lacks.
+        ValueError: If a domain or explicit index is unknown, or an explicit index needs missing band map keys.
     """
     available_keys = set(band_map)
     # (name, required) — required entries must compute or raise; others skip if unavailable.
@@ -1365,27 +1314,22 @@ def calc_indices(
     indices: list[str] | tuple[str, ...] | None = None,
     domains: list[str] | tuple[str, ...] | None = None,
 ) -> ee.Image:
-    """Append a selection of spectral indices to an image, driven by the index registry.
-
-    With no selection the historical harmonized core is appended (NDVI, kNDVI_fixed, Fpar,
-    EVI, NDWI, MNDWI, SAVI, NDMI, NBR, NIRv, BSI, and NDRE where the band map has a red
-    edge). Pass ``indices`` to request specific indices by name, and/or ``domains`` to pull
-    in whole families ('vegetation', 'water', 'moisture', 'soil', 'burn', 'urban'). See
-    ``resolve_index_names`` for the exact selection and availability rules.
+    """Append registry-selected spectral indices to an image.
+    With both selections None, use NDVI, kNDVI_fixed, Fpar, EVI, NDWI, MNDWI, SAVI, NDMI, NBR, NIRv, BSI and NDRE where their bands are available.
+    See resolve_index_names for ordering and availability rules.
 
     Args:
-        image: ee.Image containing the reflectance bands referenced by band_map.
-        band_map: Dict mapping logical keys ('nir', 'red', 'blue', 'green', 'swir1', 'swir2',
-            and for Sentinel-2 'red_edge', 'red_edge2', 'red_edge3', 'nir2') to band names.
-        indices: Explicit index names to append (must be computable), or None for the default.
-        domains: Index domains to append all registered members of, or None.
+        image: Source containing the reflectance bands referenced by band_map.
+        band_map: Logical keys ('nir', 'red', 'blue', 'green', 'swir1', 'swir2') mapped to band names;
+            Sentinel-2 also has 'red_edge', 'red_edge2', 'red_edge3' and 'nir2'.
+        indices: Explicit computable index names to append; None adds no explicit names.
+        domains: Families to append ('vegetation', 'water', 'moisture', 'soil', 'burn', 'urban'); None adds no families.
 
     Returns:
-        ee.Image with the original bands plus the selected index bands appended.
+        Original bands followed by the selected index bands.
 
     Raises:
-        ValueError: propagated from resolve_index_names for unknown domains/indices or an
-            explicitly requested index whose bands this sensor's band_map lacks.
+        ValueError: If a domain or explicit index is unknown, or an explicit index needs missing band map keys.
     """
     names = resolve_index_names(band_map, indices=indices, domains=domains)
     index_bands = [INDEX_REGISTRY[name].compute(image, band_map) for name in names]

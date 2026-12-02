@@ -13,17 +13,13 @@ from eetools.constants import (
 
 
 def get_forest_change_image(aoi: ee.Geometry | None = None) -> ee.Image:
-    """Load the Hansen Global Forest Change image, optionally clipped to an AOI.
-
-    The Hansen GFC product is a single static multiband ``ee.Image`` (Landsat-derived
-    forest extent and change at 30.92 m). This is the base loader the other functions
-    build on, so the asset is referenced in exactly one place.
+    """Load the static Hansen Global Forest Change image at 30.92 m (Landsat-derived).
 
     Args:
-        aoi: Optional area of interest as ee.Geometry; if provided, the image is clipped to it.
+        aoi: Boundary to clip to; None returns the full image.
 
     Returns:
-        ee.Image with all native Hansen GFC bands (treecover2000, loss, gain, lossyear, first_*, last_*, datamask), clipped to aoi when provided.
+        All native bands: treecover2000, loss, gain, lossyear, first_*, last_*, and datamask.
     """
     gfc = ee.Image(HANSEN_GFC_COLLECTION)
     if aoi is not None:

@@ -1,14 +1,6 @@
-"""Sentinel-2 SR cloud, shadow and water masking.
-
-Two pixel cloud masks are available, chosen with ``cloud_mask=``:
-
-* ``"cloud_score_plus"`` (default): Google Cloud Score+ (``cs`` / ``cs_cdf``, 0-1,
-  higher = clearer). One score covers cloud, shadow, haze and thin cirrus, so no
-  separate shadow step is needed. A pixel is kept where the score is >= the threshold.
-* ``"s2cloudless"``: s2cloudless probability > ``CLD_PRB_THRESH`` plus a dark-NIR
-  shadow projection and morphological opening (the eetools default before 0.11.0).
-
-Both write a ``cloudmask`` band (1 = exclude) that ``apply_cld_shdw_mask`` applies.
+"""Mask Sentinel-2 SR cloud, shadow and water; apply_cld_shdw_mask consumes cloudmask (1 = exclude).
+cloud_mask='cloud_score_plus' (default) keeps cs or cs_cdf scores at or above the threshold (0–1, higher is clearer).
+cloud_mask='s2cloudless' flags probabilities above CLD_PRB_THRESH and adds dark-NIR shadow projection and morphological opening.
 """
 
 import ee
@@ -226,19 +218,16 @@ def add_cs_plus_mask(
     band: str = CS_PLUS_BAND,
     threshold: float = CS_PLUS_THRESH,
 ) -> ee.Image:
-    """Add a 'cloudmask' band from the joined Cloud Score+ image.
-
-    Cloud Score+ already scores shadows, haze and thin cirrus, so no shadow
-    projection or morphology is applied (Google's recommended usage). Pixels where
-    the score itself is masked stay masked once the cloud mask is applied.
+    """Add a cloudmask band from the joined Cloud Score+ image.
+    Use the joined score alone for cloud, shadow, haze and thin cirrus, without projection or morphology.
 
     Args:
-        image: Sentinel-2 ee.Image with the 'cloud_score_plus' property set (output of get_s2_sr_cs_col).
-        band: Cloud Score+ band to threshold, 'cs_cdf' (default, CS_PLUS_BAND) or 'cs'.
-        threshold: Clear threshold in [0, 1] (default CS_PLUS_THRESH, 0.60); pixels with score < threshold are flagged.
+        image: Sentinel-2 scene with the cloud_score_plus property from get_s2_sr_cs_col.
+        band: Clear-sky score band, 'cs_cdf' (CS_PLUS_BAND, default) or 'cs'.
+        threshold: Clear-sky cutoff in [0, 1], default 0.60 (CS_PLUS_THRESH); lower scores are flagged.
 
     Returns:
-        ee.Image with an additional 'cloudmask' band where 1 = cloud, shadow or haze pixel.
+        Input with cloudmask (1 = exclude); masked scores stay masked when the cloud mask is applied.
     """
     score = ee.Image(image.get("cloud_score_plus")).select(band)
     return image.addBands(score.lt(threshold).rename("cloudmask"))

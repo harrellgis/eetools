@@ -98,22 +98,17 @@ def build_cloudfree_landsat_col(
     collection_id: str,
     cloud_filter: int = LANDSAT_C2_CLOUD_FILTER,
 ) -> ee.ImageCollection:
-    """Build any Landsat C2 L2 SR collection with cloud and shadow masking applied.
-
-    Generic over the four Landsat C2 L2 collections (L5 TM, L7 ETM+, L8/L9 OLI), which
-    share the same QA_PIXEL/QA_RADSAT cloud-mask logic; only the collection ID differs.
-    Filters to the AOI, date range, and CLOUD_COVER threshold, then applies the shared
-    cloud/shadow mask.
+    """Build a Landsat C2 L2 surface reflectance collection with QA_PIXEL and QA_RADSAT masking.
 
     Args:
-        aoi: Area of interest as ee.Geometry.
-        start_date: Collection start date as ee.Date.
-        end_date: Collection end date as ee.Date.
-        collection_id: Landsat C2 L2 collection asset ID (e.g. LANDSAT/LT05/C02/T1_L2).
-        cloud_filter: Maximum CLOUD_COVER percentage per image (default LANDSAT_C2_CLOUD_FILTER).
+        aoi: Region used to filter scene footprints.
+        start_date: Inclusive acquisition start.
+        end_date: Exclusive acquisition end.
+        collection_id: Landsat C2 L2 asset ID for L5 TM, L7 ETM+ or L8/L9 OLI (e.g. LANDSAT/LT05/C02/T1_L2).
+        cloud_filter: Maximum scene CLOUD_COVER percentage, default LANDSAT_C2_CLOUD_FILTER.
 
     Returns:
-        ee.ImageCollection of cloud- and shadow-masked Landsat SR images.
+        Surface reflectance scenes with cloud and shadow masked.
     """
     return (
         ee.ImageCollection(collection_id)

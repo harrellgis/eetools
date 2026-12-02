@@ -19,12 +19,14 @@ DEFAULT_CHANGE_PARAMS: dict = {
 
 def get_segment_data(lt: ee.Image, dist_dir: int = DIST_DIR) -> ee.Image:
     """Extract segment attributes by pairing consecutive LandTrendr vertices.
+
     Rows 0–3 are detection year (start vertex year + 1), end year, and natural-signed start and end values.
     Rows 4–7 are natural-signed magnitude (end − start), duration (years), rate (delta/year), and DSNR (magnitude / fit RMSE).
 
     Args:
         lt: LandTrendr output with 'LandTrendr' and 'rmse' bands.
-        dist_dir: Input loss-orientation factor used to restore natural sign (default DIST_DIR, −1 for NBR/NDVI/NDMI).
+        dist_dir: Loss-orientation factor used to restore natural sign (default DIST_DIR, −1 for NBR/NDVI/NDMI);
+            pass ``LANDTRENDR_DIST_DIR[index]`` (+1 for bare-soil and burn indices) or outputs come out inverted.
 
     Returns:
         Single band with an 8 × nSegments array per pixel.
@@ -106,17 +108,21 @@ def get_change_map(
     dist_dir: int = DIST_DIR,
 ) -> ee.Image:
     """Select one LandTrendr loss or gain segment per pixel.
+
     Apply optional magnitude, duration, pre-value, and year filters and a minimum mapping unit in connected pixels.
     Magnitudes are absolute and in native index units.
 
     Args:
         lt: LandTrendr output with 'LandTrendr' and 'rmse' bands.
         change_params: Overrides to DEFAULT_CHANGE_PARAMS for delta (loss or gain), sort, year, mag, dur, preval, and mmu.
-            Sort options are greatest, least, newest, oldest, fastest, and slowest.
-        dist_dir: Input loss-orientation factor passed to get_segment_data (default DIST_DIR).
+            Sort: greatest, least, newest, oldest, fastest or slowest; filters apply only when their ``checked`` is true.
+        dist_dir: Loss-orientation factor passed to get_segment_data (default DIST_DIR); use ``LANDTRENDR_DIST_DIR[index]``.
 
     Returns:
         Bands 'yod' (year of detection), 'mag', 'dur', 'rate', 'dsnr', and 'preval' masked by the filters and minimum mapping unit.
+
+    Raises:
+        ValueError: If ``sort`` or a filter operator is unsupported.
     """
     params = {**DEFAULT_CHANGE_PARAMS, **(change_params or {})}
 

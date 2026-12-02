@@ -162,7 +162,7 @@ def build_landtrendr_collection(
         start_year: First composite year (inclusive).
         end_year: Last composite year (inclusive).
         segmentation_index: INDEX_REGISTRY name supported by LANDTRENDR_BAND_MAP (default NBR).
-            Band 1 is loss-positive via LANDTRENDR_DIST_DIR, with DIST_DIR as the fallback.
+            Band 1 is the segmented band, loss-positive via ``LANDTRENDR_DIST_DIR[index]`` (else DIST_DIR).
         ftv_indices: Additional natural-signed fit-to-vertices indices (None adds none).
             Use INDEX_REGISTRY names supported by LANDTRENDR_BAND_MAP, excluding segmentation_index.
         start_day: Inclusive season start (MM-DD), January 1 by default.

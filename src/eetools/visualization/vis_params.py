@@ -1,5 +1,6 @@
-"""Pass index, RGB, Copernicus DEM/ee.Terrain, boundary, and derived-product presets to geemap.Map.add_layer or EE visParams.
-Index ranges are mostly −1 to 1. RGB uses raw band names and scaled reflectance (~0–1). Adjust copies per AOI or season.
+"""Visualisation presets for ``geemap.Map.add_layer(layer, vis_params, name)`` or EE visParams.
+
+Index ``{min, max, palette}`` (mostly -1 to 1); RGB ``{bands, min, max, gamma}`` on scaled reflectance (~0-1), not raw DN; vectors ``{color, width}``.
 """
 
 import copy

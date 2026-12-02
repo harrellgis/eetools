@@ -16,6 +16,7 @@ def test_validate_season_months_returns_int_pair() -> None:
     ("months", "message"),
     [
         ((1,), r"season_months must be \(start_month, end_month\)"),
+        ((12, 12.9), "season_months must be whole months"),
         ((0, 6), "season_months must be in 1-12"),
         ((6, 13), "season_months must be in 1-12"),
         (

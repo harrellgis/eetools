@@ -136,10 +136,12 @@ def validate_season_months(
         The start and end months as integers.
 
     Raises:
-        ValueError: If the pair has the wrong length, is out of range, or crosses the year end.
+        ValueError: If the pair has the wrong length, is not whole months, is out of range, or crosses the year end.
     """
     if len(months) != 2:
         raise ValueError(f"{name} must be (start_month, end_month), got {months}.")
+    if any(m != int(m) for m in months):
+        raise ValueError(f"{name} must be whole months, got {months}.")
     m0, m1 = int(months[0]), int(months[1])
     if not (1 <= m0 <= 12 and 1 <= m1 <= 12):
         raise ValueError(f"{name} must be in 1-12, got {months}.")

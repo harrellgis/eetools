@@ -31,3 +31,8 @@ Small path (chore, decisions answered by the user). Budget: ~120 lines added (co
 
 ## Risks
 - Editing long docstrings (DSWx getters, `palsar2_scansar_composite`) brings them into the bloat check's scope. Trim them to summary + 2 prose lines, moving the facts into Args/Returns lines.
+
+## Deviations (recorded at review)
+- HLS: `build_cloudfree_hls_{l30,s30}_col` keep their 3-line Fmask chain over the public `get_hls_*_col`, and `get_hls_{l30,s30}_collection` keep a 2-line build-then-map over `_process_hls_image`. Collapsing these into one generic would need a 7-argument helper (the PLR0913 limit), or tuple-packed arguments to dodge it.
+- DSWx: each public getter validates its own date range, then calls `_get_dswx_collection(collection_id, aoi, start, end, valid_max | None)`. The generic doesn't take the label or validator, for the same argument-count reason.
+- The pure season tests live in `tests/test_season_months.py`, because `tests/test_utils.py` is module-marked `ee`.

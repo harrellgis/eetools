@@ -86,10 +86,8 @@ def build_cloudfree_l8sr_col(
     Returns:
         ee.ImageCollection of cloud- and shadow-masked Landsat 8 SR images.
     """
-    return (
-        get_l8_sr_cld_col(aoi, start_date, end_date)
-        .map(add_cld_shdw_mask)
-        .map(apply_cld_shdw_mask)
+    return build_cloudfree_landsat_col(
+        aoi, start_date, end_date, L8_SR_COLLECTION, L8_CLOUD_FILTER
     )
 
 

@@ -83,25 +83,19 @@ def get_date_window(
     season: str,
     season_months: dict[str, tuple[int, int]] | None = None,
 ) -> tuple[ee.Date, ee.Date]:
-    """Compute a season's (start, end) ee.Date window spanning a year range.
-
-    Callers own the meaning of each season (e.g. 'wet' = March-June) via
-    ``season_months``; this function only does the year/season -> date arithmetic,
-    so it stays agnostic to what a given AOI's seasons are.
+    """Compute the start and end dates for a season across calendar years.
 
     Args:
-        year_start: First calendar year of the window (inclusive).
-        year_end: Last calendar year of the window (inclusive); may equal year_start.
-        season: Season key. 'annual' is always accepted; any other value must be a key in season_months.
-        season_months: Mapping of season name to (start_month, end_month), e.g. {'wet': (3, 6), 'dry': (7, 11)}. Not required when season='annual'.
+        year_start: First calendar year (inclusive).
+        year_end: Last calendar year (inclusive); may equal the first year.
+        season: Use ``"annual"`` or any key in ``season_months``.
+        season_months: Caller-defined (start_month, end_month) per season, e.g. ``{"wet": (3, 6)}``; optional for annual.
 
     Returns:
-        tuple of (start_date, end_date) as ee.Date. For 'annual', this is Jan 1 of
-        year_start through Jan 1 of year_end + 1. Otherwise, it is the season's
-        start_month of year_start through the season's end_month of year_end.
+        (start, end) as ee.Date: 1st of start_month in year_start to 1st of end_month in year_end (exclusive), or Jan 1 to Jan 1 after year_end for annual.
 
     Raises:
-        ValueError: If season is not 'annual' and not present in season_months.
+        ValueError: If a nonannual season is missing from ``season_months``.
     """
     if season == "annual":
         return ee.Date.fromYMD(year_start, 1, 1), ee.Date.fromYMD(year_end + 1, 1, 1)
@@ -321,22 +315,15 @@ def clip_collection_to_geometry(
     geometry: ee.Geometry,
     mask_outside: bool = True,
 ) -> ee.ImageCollection:
-    """Clip every image in a collection to a geometry, optionally hard-masking pixels
-    outside it.
-
-    With ``mask_outside=True`` (default) each image is both clipped to the geometry's
-    extent and masked by an AOI mask, so pixels outside an irregular boundary are
-    dropped — useful before reductions/exports where bounding-box bleed would skew
-    results. With ``mask_outside=False`` images are clipped only. Per-image properties
-    (including ``system:time_start``) are preserved.
+    """Clip each image to a geometry while preserving image properties, including ``system:time_start``.
 
     Args:
-        collection: ee.ImageCollection to clip.
-        geometry: ee.Geometry defining the clip boundary (e.g. from vector_file_to_ee_geometry).
-        mask_outside: If True (default), additionally mask pixels outside the geometry; if False, clip extent only.
+        collection: Images to clip individually.
+        geometry: Clip boundary, e.g. from ``vector_file_to_ee_geometry``.
+        mask_outside: True (default) also masks pixels outside the boundary; False clips the extent only.
 
     Returns:
-        ee.ImageCollection with each image clipped (and optionally masked) to the geometry.
+        The clipped collection, optionally masked to the boundary.
     """
     if mask_outside:
 
@@ -543,20 +530,16 @@ def generate_diff_image(
     bands: list[str] | None = None,
     output_suffix: str | None = None,
 ) -> ee.Image:
-    """Compute the per-pixel, per-band change between two images (final - initial).
-
-    Useful for change products such as the difference in median NDVI between two
-    years: pass the earlier composite as image_initial and the later one as
-    image_final so positive values denote an increase.
+    """Subtract the initial image from the final image pixel by pixel and band by band.
 
     Args:
-        image_initial: Baseline (earlier) ee.Image.
-        image_final: Comparison (later) ee.Image; the difference is image_final - image_initial.
-        bands: Optional list of band names to select from both images before differencing; if None, both images are differenced as-is and must share the same bands in the same order.
-        output_suffix: Optional string appended to each output band name (e.g. '_diff') to mark the result as a difference; if None, band names are preserved.
+        image_initial: Earlier baseline image.
+        image_final: Later comparison image; positive differences indicate an increase.
+        bands: Bands to select from both images; None uses all bands and requires matching bands and order.
+        output_suffix: Suffix for every output band, e.g. ``"_diff"``; None keeps the band names.
 
     Returns:
-        ee.Image of the band-wise difference, with bands renamed using output_suffix when provided.
+        The band-wise difference with the requested output names.
     """
     if bands is not None:
         image_initial = image_initial.select(bands)

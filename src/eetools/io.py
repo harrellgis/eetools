@@ -105,23 +105,17 @@ def export_image_list_to_drive(
     folder: str,
     crs: str = "EPSG:4326",
 ) -> list:
-    """Export a list of (image, name, scale) tuples to Google Drive, one task per image.
-
-    A convenience wrapper over export_image_to_drive for the common case of exporting
-    several distinct, individually-named images (e.g. a set of derived layers) to the same
-    Drive folder and CRS in one call. Each tuple's name is used as both the task
-    description and the output file prefix. Unlike export_image_collection_to_drive (which
-    exports the images of a single ImageCollection), this takes arbitrary images that each
-    carry their own filename and scale.
+    """Export individually named images to Google Drive via ``export_image_to_drive``.
 
     Args:
-        images: List of (image, export_name, scale) tuples — the ee.Image to export, the filename/description string, and the output pixel size in metres.
-        aoi: Export region as ee.Geometry, shared by every image.
-        folder: Google Drive folder name to write all files into.
-        crs: Coordinate reference system applied to every export (default EPSG:4326).
+        images: (image, export_name, scale) tuples with pixel sizes in metres.
+            Each name serves as both the task description and the file prefix.
+        aoi: Export region shared by all images.
+        folder: Destination Google Drive folder.
+        crs: Shared output CRS (default EPSG:4326).
 
     Returns:
-        list of started ee.batch.Task objects, one per input image, in input order.
+        One started task per image, in input order.
     """
     tasks = []
     for image, export_name, scale in images:
@@ -387,17 +381,7 @@ def _gcs_client(project_id: str | None) -> Any:
 def _upload_file_to_gcs(
     local_path: Path, bucket: str, blob_name: str, project_id: str | None
 ) -> str:
-    """Upload a single local file to a GCS bucket, reusing EE's own credentials.
-
-    Args:
-        local_path: Local file to upload.
-        bucket: Destination GCS bucket name.
-        blob_name: Destination object name (path) within the bucket.
-        project_id: GCP project to bill/authorize the upload against; falls back to credential-derived project if None.
-
-    Returns:
-        The uploaded object's gs:// URI.
-    """
+    """Upload to a GCS object with EE credentials and return its gs:// URI, using the credential project if unspecified."""
     client = _gcs_client(project_id)
     client.bucket(bucket).blob(blob_name).upload_from_filename(str(local_path))
     return f"gs://{bucket}/{blob_name}"
@@ -411,26 +395,23 @@ def upload_geotiff_to_asset(
     project_id: str | None = None,
     overwrite: bool = False,
 ) -> dict:
-    """Upload a local GeoTIFF and ingest it as an Earth Engine image asset.
+    """Upload a local GeoTIFF and start ingesting it as an Earth Engine image asset.
 
-    Earth Engine can only ingest assets from Cloud Storage, not local disk, so the
-    file is first staged in `bucket` (via the same persistent credentials EE
-    authorized with — no separate GCS auth needed) and then ingested from there
-    with `ee.data.startIngestion`.
+    The file is staged in Cloud Storage using EE's persistent credentials (no separate GCS login), then submitted via ``ee.data.startIngestion``.
 
     Args:
-        local_path: Path to the local .tif/.tiff file to upload.
-        asset_id: Full EE asset path for the output (e.g. projects/my-project/assets/foo).
-        bucket: Name of the GCS bucket to stage the file in; must already exist and be writable by the EE-authorized account.
-        gcs_folder: GCS folder (blob prefix) within the bucket to stage the upload under.
-        project_id: GEE/GCS project ID; falls back to the globally configured project if None.
-        overwrite: Whether the ingestion may overwrite an existing asset at asset_id.
+        local_path: Source .tif or .tiff file.
+        asset_id: Full output asset path, e.g. projects/my-project/assets/foo.
+        bucket: Existing staging bucket writable by the EE-authorized account.
+        gcs_folder: Object prefix for staging the file.
+        project_id: GEE/GCS project override; defaults to the globally configured project.
+        overwrite: Allow ingestion to replace an existing asset at that path.
 
     Returns:
-        dict with the started ingestion task's info, including the EE task id under 'id'.
+        Started ingestion task info with the EE task ID under ``id``.
 
     Raises:
-        ValueError: If local_path does not have a .tif/.tiff extension.
+        ValueError: If the local file extension is neither .tif nor .tiff.
     """
     path = Path(local_path)
     if path.suffix.lower() not in (".tif", ".tiff"):
@@ -461,29 +442,24 @@ def upload_shapefile_to_asset(
     project_id: str | None = None,
     overwrite: bool = False,
 ) -> dict:
-    """Upload a local shapefile (and its sidecar files) and ingest it as an Earth
-    Engine table asset.
+    """Upload a local shapefile and start ingesting it as an Earth Engine table asset.
 
-    Earth Engine can only ingest assets from Cloud Storage, not local disk, so the
-    .shp and its sidecar files (.shx, .dbf, and any of .prj/.cpg/.sbn/.sbx present)
-    are staged together in `bucket` (via the same persistent credentials EE
-    authorized with — no separate GCS auth needed); EE resolves the sidecar files
-    automatically from the .shp object's GCS location, so only the .shp URI is
-    passed to `ee.data.startTableIngestion`.
+    Stage the files together using EE's persistent credentials (no separate GCS login). Pass only the staged
+    .shp URI to ``ee.data.startTableIngestion``, which resolves sibling sidecars.
 
     Args:
-        local_path: Path to the local .shp file; sibling sidecar files sharing its basename are uploaded alongside it.
-        asset_id: Full EE asset path for the output (e.g. projects/my-project/assets/foo).
-        bucket: Name of the GCS bucket to stage the files in; must already exist and be writable by the EE-authorized account.
-        gcs_folder: GCS folder (blob prefix) within the bucket to stage the upload under.
-        project_id: GEE/GCS project ID; falls back to the globally configured project if None.
-        overwrite: Whether the ingestion may overwrite an existing asset at asset_id.
+        local_path: Source .shp; uploads sibling .shx and .dbf plus any .prj, .cpg, .sbn or .sbx with the same basename.
+        asset_id: Full output asset path, e.g. projects/my-project/assets/foo.
+        bucket: Existing staging bucket writable by the EE-authorized account.
+        gcs_folder: Object prefix for staging the files.
+        project_id: GEE/GCS project override; defaults to the globally configured project.
+        overwrite: Allow ingestion to replace an existing asset at that path.
 
     Returns:
-        dict with the started ingestion task's info, including the EE task id under 'id'.
+        Started ingestion task info with the EE task ID under ``id``.
 
     Raises:
-        ValueError: If local_path does not have a .shp extension, or a required .shx/.dbf sidecar file is missing next to it.
+        ValueError: If the source lacks a .shp extension or a sibling .shx or .dbf is missing.
     """
     path = Path(local_path)
     if path.suffix.lower() != ".shp":
@@ -568,16 +544,14 @@ def sanitize_file_name_prefix(prefix: str) -> str:
 def sanitize_task_description(description: str) -> str:
     """Make an EE batch task description valid and deterministic.
 
-    EE allows at most 100 characters from ``A-Za-z0-9.,:;_-``. Other characters
-    (including ``/``) become ``_``. A description that is still too long is cut and
-    suffixed with 8 hex characters of its SHA-1, so two long names sharing a
-    beginning still get distinct, reproducible descriptions (no timestamps).
+    Replace characters outside ``A-Za-z0-9.,:;_-`` (including slash) with underscores.
+    Truncate overlong results and append an underscore and eight SHA-1 hex digits.
 
     Args:
         description: Raw description, typically the object prefix.
 
     Returns:
-        str. A valid description of at most 100 characters.
+        A valid description of at most 100 characters.
     """
     cleaned = _DESCRIPTION_DISALLOWED.sub("_", description).strip("_") or "export"
     if len(cleaned) <= EE_DESCRIPTION_MAX_LENGTH:
@@ -589,25 +563,19 @@ def sanitize_task_description(description: str) -> str:
 def snapped_transform(
     region: ee.Geometry, crs: str, scale: float, max_error: float = 1
 ) -> list[float]:
-    """Return a north-up affine transform whose origin is snapped to ``scale``.
+    """Return a north-up affine transform anchored to a shared pixel grid.
 
-    The origin is the region's top-left bounds corner in ``crs`` rounded outward to
-    a multiple of ``scale`` (``x0 = floor(xmin / scale) * scale``,
-    ``y0 = ceil(ymax / scale) * scale``), so every export of a project in the same
-    ``crs`` and ``scale`` lands on one shared pixel grid, and local exactextract
-    weights match EE ``reduceRegions`` on that grid.
-
-    Makes one small ``getInfo`` call (the region bounds); never call it inside a
-    ``.map()``.
+    Round the top-left bounds corner outward: floor xmin and ceil ymax to multiples of scale.
+    Call only from client-side code because fetching the bounds makes one ``getInfo()`` call.
 
     Args:
-        region: Export region; only its bounds in ``crs`` are used.
-        crs: Target CRS code, e.g. ``"EPSG:32737"``; ``scale`` is in its units.
-        scale: Pixel size in ``crs`` units (metres for UTM). Must be > 0.
-        max_error: Error margin (in ``crs`` units) for reprojecting the bounds.
+        region: Export region; only its bounds in the target CRS are used.
+        crs: Target CRS code, e.g. ``"EPSG:32737"``.
+        scale: Positive pixel size in CRS units (metres for UTM).
+        max_error: Error margin in CRS units when reprojecting the bounds.
 
     Returns:
-        list[float]. ``[scale, 0, x0, 0, -scale, y0]``, for ``crs_transform``.
+        ``[scale, 0, x0, 0, -scale, y0]``, suitable for ``crs_transform``.
 
     Raises:
         ValueError: If ``scale`` is not positive.
@@ -714,45 +682,35 @@ def export_image_to_gcs(
     skip_existing: bool = True,
     start: bool = True,
 ) -> ee.batch.Task | None:
-    """Export an image to Cloud Storage as a (cloud-optimised) GeoTIFF.
+    """Export an image to Cloud Storage as a GeoTIFF.
 
-    Masked pixels are filled with ``nodata`` (``unmask(..., sameFootprint=False)``,
-    so the fringe between a clipped polygon and the export bbox is no-data too, not
-    EE's literal 0), then the image is cast to ``dtype``. No value scaling is
-    applied: scale reflectance/indices to int16 yourself, or use
-    ``export_composites_per_site``.
-
-    Large exports are split by EE into shards named ``<prefix>-<row>-<col>.tif``
-    (10-digit pixel offsets; first shard ``<prefix>-0000000000-0000000000.tif``); a
-    small export is a single ``<prefix>.tif``. ``skip_existing`` treats either as
-    already exported; reassembling shards is the downloader's job.
-
-    Permissions: EE writes with the credentials that authenticated ``ee``; that
-    account needs ``storage.objects.create`` on the bucket (a project owner has it;
-    a service account needs ``roles/storage.objectAdmin``).
+    Small exports write ``<prefix>.tif``; large exports use ``<prefix>-<row>-<col>.tif``
+    with ten-digit pixel offsets. Reassemble shards when downloading.
 
     Args:
-        image: Image to export.
+        image: Pixels to export without rescaling; pre-scale reflectance or indices for int16, or use ``export_composites_per_site``.
         region: Export region.
-        bucket: Destination bucket name (no ``gs://``); always caller-supplied.
-        file_name_prefix: Object prefix without extension, e.g. ``"proj/ndvi/s01_ndvi"``; sanitised.
-        description: Task description; defaults to the prefix. Sanitised to EE's rules (≤ 100 chars).
-        scale: Pixel size in ``crs`` units. Pass exactly one of ``scale`` / ``crs_transform``.
+        bucket: Required bucket name without ``gs://``; the EE-authenticated account needs ``storage.objects.create``
+            (e.g. via ``roles/storage.objectAdmin`` for a service account).
+        file_name_prefix: Object prefix without extension, e.g. ``"proj/ndvi/s01_ndvi"``; sanitized.
+        description: Sanitized EE task description (at most 100 characters); defaults to the prefix.
+        scale: Pixel size in CRS units; pass exactly one of this and ``crs_transform``.
         crs: Output CRS (default EPSG:4326).
-        crs_transform: 6-element affine ``[xScale, 0, x0, 0, -yScale, y0]``; preferred over ``scale`` for a fixed project grid (see ``snapped_transform``).
-        dtype: Output pixel type: ``"int16"``, ``"uint8"``, ``"uint16"`` or ``"float32"``.
-        nodata: Fill value; defaults per dtype (``GCS_EXPORT_NODATA``: -32768 int16, 0 uint8, 65535 uint16, -9999 float32).
-        cloud_optimized: Write a Cloud-Optimised GeoTIFF (default True).
-        max_pixels: EE ``maxPixels`` cap (default 1e10).
-        skip_existing: Return None without exporting when the tif (or its first shard) already exists. Needs google-cloud-storage.
-        start: Start the task (default True); False returns the unstarted task.
+        crs_transform: Affine ``[xScale, 0, x0, 0, -yScale, y0]``; use ``snapped_transform`` for a fixed project grid.
+        dtype: Stored pixel type: ``"int16"``, ``"uint8"``, ``"uint16"`` or ``"float32"``; cast after filling masked pixels.
+        nodata: Fill for masked pixels, including outside the clipped footprint within the export bounds.
+            Defaults to -32768 (int16), 0 (uint8), 65535 (uint16) or -9999 (float32).
+        cloud_optimized: Write a cloud-optimized GeoTIFF (default True).
+        max_pixels: EE export pixel cap (default 1e10).
+        skip_existing: Skip if the tif or first shard (``<prefix>-0000000000-0000000000.tif``) exists; requires google-cloud-storage.
+        start: Start the task (default True); False leaves it unstarted.
 
     Returns:
-        ee.batch.Task | None. The (started) export task, or None when skipped.
+        The export task, or None when skipped.
 
     Raises:
-        ValueError: If both or neither of ``scale`` / ``crs_transform`` are given, ``crs_transform`` is not 6 numbers, or ``dtype`` is unknown.
-        ImportError: If ``skip_existing`` is True and google-cloud-storage is missing.
+        ValueError: If both or neither grid options are given, the affine is not six numbers, or the dtype is unknown.
+        ImportError: If skipping existing files requires google-cloud-storage and it is missing.
     """
     if (scale is None) == (crs_transform is None):
         raise ValueError("Pass exactly one of scale or crs_transform.")
@@ -886,27 +844,23 @@ def export_csv_table(
     skip_existing: bool = True,
     start: bool = True,
 ) -> ee.batch.Task | None:
-    """Export a FeatureCollection as a CSV to Cloud Storage or Google Drive.
-
-    ``dest="gcs"`` writes ``gs://<bucket>/<prefix>/<name>.csv`` via
-    ``export_table_to_gcs`` (skip-if-exists applies); ``dest="drive"`` writes
-    ``<name>.csv`` into the Drive folder ``prefix``.
+    """Export feature rows as a CSV to Cloud Storage or Google Drive.
 
     Args:
         collection: Rows to export.
-        dest: ``"drive"`` or ``"gcs"``.
-        prefix: GCS object prefix, or the Drive folder name.
+        dest: ``"gcs"`` uses ``export_table_to_gcs``; ``"drive"`` exports to a Drive folder.
+        prefix: Object prefix in ``gs://<bucket>/<prefix>/<name>.csv``, or Drive folder for ``<name>.csv``.
         name: File name without extension.
         selectors: Columns to write, in order.
-        bucket: Destination bucket (required for ``"gcs"``; no ``gs://``).
-        skip_existing: GCS only: return None when the CSV already exists.
-        start: Start the task (default True); False returns it unstarted.
+        bucket: Destination bucket (required for ``"gcs"``; omit ``gs://``).
+        skip_existing: For GCS, skip when the CSV already exists.
+        start: Start the task (default True); False leaves it unstarted.
 
     Returns:
-        ee.batch.Task | None. The export task, or None when skipped.
+        The export task, or None when skipped.
 
     Raises:
-        ValueError: If ``dest`` is unknown or ``"gcs"`` is given without a bucket.
+        ValueError: If the destination is unknown or GCS is selected without a bucket.
     """
     validate_table_dest(dest, bucket)
     if dest == "gcs":
@@ -939,25 +893,19 @@ def fetch_stack(
     backend: Literal["gcs_batch"] = "gcs_batch",
     **kwargs: Any,
 ) -> ee.batch.Task | None:
-    """Materialise an image stack over a region through a pluggable back-end.
-
-    A thin dispatcher, so callers don't change when another back-end is added.
-    Today the only back-end is ``"gcs_batch"`` (``export_image_to_gcs``). A
-    ``computePixels`` back-end is deferred; when built it must respect the request
-    limits (48 MB, 32k px per side, 1,024 bands), retry with backoff and keep
-    fewer than 40 concurrent requests.
+    """Materialise an image stack over a region through the selected back-end.
 
     Args:
-        region: Region to materialise.
-        image: Image stack to materialise.
-        backend: Back-end name; only ``"gcs_batch"`` is supported.
-        **kwargs: Keyword arguments for the back-end (``gcs_batch``: those of ``export_image_to_gcs``, e.g. ``bucket``, ``file_name_prefix``, ``crs``, ``crs_transform``).
+        region: Area over which to materialise the stack.
+        image: Stack of bands to materialise.
+        backend: Only ``"gcs_batch"`` is supported.
+        **kwargs: Options for ``export_image_to_gcs``, e.g. ``bucket``, ``file_name_prefix``, ``crs`` and ``crs_transform``.
 
     Returns:
-        ee.batch.Task | None. The back-end's result (``gcs_batch``: the task, or None when skipped).
+        The GCS export task, or None when skipped.
 
     Raises:
-        ValueError: If ``backend`` is not supported.
+        ValueError: If the back-end is unsupported.
     """
     if backend == "gcs_batch":
         return export_image_to_gcs(image, region, **kwargs)
@@ -1024,23 +972,20 @@ def build_band_entries(
     unscaled_bands: Sequence[str] = SITE_EXPORT_UNSCALED_BANDS,
     band_meta: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
-    """Build the manifest band entries for a stack, in band order.
-
-    Each entry has ``index`` (1-based, following ``bands``), ``name``,
-    ``scale_factor`` (1 for ``unscaled_bands``) and ``offset`` (0), then every key of
-    ``band_meta[name]`` copied verbatim. eetools does not interpret those keys.
+    """Build a manifest entry for each band in stack order.
 
     Args:
-        bands: Band names in stack order (``image.bandNames()``).
-        scale_factor: Factor applied to every band not in ``unscaled_bands``.
-        unscaled_bands: Bands stored as-is (``scale_factor`` 1), as exact names or case-sensitive fnmatch patterns; non-matching entries are ignored.
-        band_meta: Optional ``{band name: {key: value}}`` copied into the entries.
+        bands: Stack band names in export order (e.g. from ``image.bandNames()``).
+        scale_factor: Multiplier recorded for scaled bands (default 10000).
+        unscaled_bands: Exact names or case-sensitive fnmatch patterns for bands with factor 1; unmatched entries are ignored.
+            Default ``SITE_EXPORT_UNSCALED_BANDS``: ``clear_count``, ``obs_doy_*`` and ``obs_gap*`` name patterns.
+        band_meta: Optional values keyed by band, copied verbatim as uninterpreted fields.
 
     Returns:
-        list[dict]. One manifest band entry per band.
+        Entries with a 1-based ``index``, ``name``, ``scale_factor``, zero ``offset`` and any supplied metadata.
 
     Raises:
-        ValueError: If ``band_meta`` names a band not in ``bands``, or sets a reserved key (``index``, ``name``, ``scale_factor``, ``offset``).
+        ValueError: If metadata names an unknown band or sets ``index``, ``name``, ``scale_factor`` or ``offset``.
     """
     meta = dict(band_meta or {})
     unknown = sorted(set(meta) - set(bands))
@@ -1073,19 +1018,16 @@ def build_band_entries(
 
 
 def manifest_params_hash(manifest: Mapping[str, Any]) -> str:
-    """SHA-256 of a manifest's export parameters and band list.
+    """Hash a manifest's export parameters and band list for repeatable comparisons.
 
-    Hashes ``manifest_version``, ``file``, ``region_id``, ``product``, ``crs``,
-    ``crs_transform``, ``dtype``, ``nodata`` and ``bands`` (with all band
-    metadata), as canonical JSON. ``created``, ``eetools_version`` and the hash itself
-    are excluded, so re-running with the same parameters gives the same hash. It
-    says nothing about file content; integrity is the GCS MD5.
+    Use canonical JSON of ``manifest_version``, ``file``, ``region_id``, ``product``, ``crs``,
+    ``crs_transform``, ``dtype``, ``nodata`` and ``bands`` (including all band metadata).
 
     Args:
-        manifest: A manifest dict as built by ``build_site_manifest``.
+        manifest: Manifest from ``build_site_manifest``; ``created``, ``eetools_version`` and the hash itself are not hashed.
 
     Returns:
-        str. Hex SHA-256 digest.
+        Hex SHA-256 digest, identical for identical parameters (not a file checksum; that is the GCS MD5).
     """
     payload = {key: manifest[key] for key in _HASHED_MANIFEST_KEYS}
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
@@ -1186,22 +1128,20 @@ def _export_objects(bucket: str, stem: str) -> list[Any]:
 
 
 def write_export_manifest(bucket: str, record: ExportRecord) -> str:
-    """Write an export's JSON band manifest next to its tif.
+    """Write an export's JSON band manifest beside its GeoTIFF.
 
-    ``export_composites_per_site`` calls this itself when it starts a task; call
-    it yourself after starting a task you created with ``start=False``. The
-    task's id is added to ``record.manifest`` as ``task_id`` (not hashed), so a
-    re-run can tell a dead task from a running one.
+    ``export_composites_per_site`` calls this when it starts a task.
+    For ``start=False``, call it yourself after starting the task.
 
     Args:
-        bucket: Bucket the stack is exported to.
-        record: The record returned for that region.
+        bucket: Bucket receiving the stack.
+        record: Per-region record whose manifest gains the EE ``task_id`` for retry checks, outside ``params_hash``.
 
     Returns:
-        str. The manifest's ``gs://`` URI.
+        The manifest's ``gs://`` URI.
 
     Raises:
-        ImportError: If google-cloud-storage is not installed (``eetools[gcs]``).
+        ImportError: If google-cloud-storage is missing (install ``eetools[gcs]``).
     """
     if record.task is not None and record.task.id:
         record.manifest["task_id"] = record.task.id
@@ -1305,85 +1245,46 @@ def export_composites_per_site(
     lineage: Mapping[str, Any] | None = None,
     band_names: Sequence[str] | None = None,
 ) -> list[ExportRecord]:
-    """Export one multiband stack per region to Cloud Storage, each with a band manifest.
+    """Export one multiband GeoTIFF and JSON band manifest per region to Cloud Storage.
 
-    For each region (window polygon) the whole ``image`` is exported to
-    ``gs://<bucket>/<prefix>/<product>/<region_id>_<product>.tif`` on
-    ``snapped_transform(region, crs, scale)``, so all products of a project share
-    one grid. The export covers the whole pixels of that grid that the region's
-    bounds touch (a grid-aligned window gives exactly its own pixels; edges within
-    1e-6 px of a grid line count as on it), and the tif's transform equals the
-    manifest's. A JSON manifest ``<region_id>_<product>.json`` is written next to it.
-    Bands not in ``unscaled_bands`` are multiplied by ``scale_factor`` (and rounded
-    for int16) before the cast. eetools does not build windows or stack periods:
-    pass one image (``toBands()`` or explicit ``<metric>_<period>`` renames) and the
-    window polygons.
-
-    Manifest guarantees (consumers rely on them):
-
-    - band ``index`` is 1-based and follows ``image.bandNames()`` order;
-    - ``crs_transform`` is in EE order ``[xScale, xShear, xTranslation, yShear,
-      yScale, yTranslation]``, i.e. ``rasterio.Affine(*t)``, **not** the GDAL
-      geotransform order;
-    - decoding is ``physical = stored / scale_factor + offset``; ``offset`` is 0 in
-      v0.7; ``unscaled_bands`` have ``scale_factor`` 1; ``nodata`` applies to the
-      stored value;
-    - every ``band_meta[<band>]`` key is copied verbatim into that band's entry
-      (eetools interprets none of them); read bands by those fields, never by
-      parsing names (``clear_count`` contains an underscore);
-    - ``manifest_version`` (currently 1) is bumped on any breaking change;
-    - the manifest is written when the task starts, so it can exist before its tif
-      (treat that as pending); ``file`` is always the unsharded basename;
-    - ``task_id`` (the EE task id, written since 0.7.2) is informational and not
-      part of ``params_hash``;
-    - ``lineage`` (since 0.14.0, only when passed) is informational and not part of
-      ``params_hash``: a different scene set never forces a re-export, but it is
-      visible by comparing manifests;
-    - ``params_hash`` covers the export parameters and band list
-      (``manifest_params_hash``), not the file content (that is the GCS MD5).
-
-    Skip logic (``skip_existing=True``): tif (or first shard) + manifest with the same
-    ``params_hash`` -> skipped. A matching manifest without a tif is resolved from its
-    ``task_id``: task FAILED, CANCELLING or CANCELLED -> the stale manifest is deleted
-    and the region exported again; task SUCCEEDED -> RuntimeError (the output went
-    missing; nothing is resubmitted silently); queued, running, not found (expired
-    history) or no ``task_id`` (manifests before 0.7.2) -> pending, not resubmitted.
-    Anything else that exists -> ValueError, unless ``overwrite=True``, which deletes
-    that region's tif, shards and manifest and exports again. ``skip_existing=False``
-    exports without any check or deletion.
-
-    Makes two small ``getInfo`` calls (band names; all region ids and bounds), plus one
-    task-status request per region with a manifest but no tif (no EECU). Pass
-    ``band_names`` to skip the band-name call: resolving the names of a large lazy stack
-    (e.g. many yearly composites over hundreds of scenes) can exceed Earth Engine's
-    interactive memory even when the export itself runs fine.
+    Make one ``getInfo()`` call for region IDs and bounds, and one for band names unless supplied.
+    Check EE task status when resolving a matching manifest with a task ID and no tif (no EECU).
 
     Args:
-        image: Multiband image to export (one stack, all periods/indices).
-        regions: Window polygons, one export each; ``id_property`` must be unique.
-        id_property: Region property used as ``region_id`` in names and the manifest; values must match ``[A-Za-z0-9_]+``.
-        product: Product name, ``[A-Za-z0-9_]+``.
-        bucket: Destination bucket (no ``gs://``); always caller-supplied.
-        prefix: Object prefix above ``<product>/`` (sanitised like ``sanitize_file_name_prefix``).
-        crs: Output CRS, e.g. the project UTM zone.
-        scale: Pixel size in ``crs`` units.
-        dtype: ``"int16"`` (default) or ``"float32"``.
-        scale_factor: Stored = physical x scale_factor for scaled bands (default 10000).
-        unscaled_bands: Bands stored as-is, as exact names or fnmatch patterns. The default (``SITE_EXPORT_UNSCALED_BANDS``) matches ``clear_count``, ``clear_count_*`` and ``*_clear_count``; non-matching entries are ignored.
-        nodata: Stored no-data value; defaults to -32768 (int16) / -9999 (float32).
-        band_meta: Optional ``{band: {key: value}}`` copied into each band entry (e.g. ``metric``, ``period_type``, ``period``, ``unit``, ``source``).
-        skip_existing: Apply the skip logic above (default True).
-        overwrite: Replace an existing export whose parameters differ.
-        start: Start the tasks and write the manifests (default True). With False, nothing is written; start each task and then call ``write_export_manifest``.
-        lineage: Optional scene lineage written into each manifest as ``lineage`` (not hashed), keyed by region id, e.g. ``{rid: compositing.collection_lineage(col, periods, region=window)}``; a ``"*"`` key applies to every region without its own entry. Regions with no entry get no ``lineage`` key. Skipped and pending regions keep their existing manifest.
-        band_names: Optional band names of ``image``, in the order to export, instead of reading them with ``image.bandNames().getInfo()``. Each is selected by name, so the manifest order always matches the tif; a name ``image`` does not have fails the export task, not this call.
+        image: One prebuilt stack of all periods or indices, e.g. from ``toBands()`` or explicit ``<metric>_<period>`` renames.
+        regions: Prebuilt window polygons; export all pixels intersecting their bounds on the ``snapped_transform`` grid,
+            treating edges within 1e-6 pixels of a grid line as aligned.
+        id_property: Unique region property (default ``site_id``) written as ``region_id``; values must match ``[A-Za-z0-9_]+``.
+        product: Product name matching ``[A-Za-z0-9_]+``.
+        bucket: Required destination bucket name without ``gs://``.
+        prefix: Sanitized path prefix for ``gs://<bucket>/<prefix>/<product>/<region_id>_<product>.{tif,json}``.
+        crs: Output CRS (e.g. project UTM zone); the manifest affine is in EE order (``rasterio.Affine(*t)``), not GDAL order.
+        scale: Pixel size in CRS units; exports with the same CRS and scale share a grid.
+        dtype: Stored pixel type (``"int16"`` by default or ``"float32"``); round multiplied values before casting to int16.
+        scale_factor: Multiplier for scaled bands (default 10000); decode as ``stored / scale_factor + offset`` (offset is 0).
+        unscaled_bands: Exact names or fnmatch patterns for factor 1; unmatched entries are ignored.
+            Default ``SITE_EXPORT_UNSCALED_BANDS``: ``clear_count``, ``obs_doy_*`` and ``obs_gap*`` name patterns.
+        nodata: Stored (post-scaling) fill value; defaults to -32768 for int16 and -9999 for float32.
+        band_meta: Optional per-band fields (e.g. ``metric``, ``period_type``, ``period``, ``unit``, ``source``) copied verbatim.
+            Use these fields to identify bands by meaning, since names such as ``clear_count`` contain underscores.
+        skip_existing: By default, skip a tif or first shard with matching ``params_hash`` (see ``manifest_params_hash``); without a tif, retry FAILED, CANCELLING
+            or CANCELLED tasks after deleting stale output, and leave queued, running, unknown or ID-less tasks pending.
+        overwrite: Under skip checks, delete the tif, shards and manifest for conflicting output and export again.
+            With ``skip_existing=False``, submit the export without checking or deleting existing output.
+        start: By default, start tasks and write manifests with unhashed ``task_id``, potentially before the tifs appear.
+            False writes no new outputs; start each task yourself, then call ``write_export_manifest``.
+        lineage: Optional ``lineage`` from e.g. ``compositing.collection_lineage``, keyed by region ID with a ``"*"`` fallback.
+            Omitted when unset for a region and excluded from the hash; skipped and pending regions keep their existing manifests.
+        band_names: Select bands by name in export order; a missing band fails the export task. None reads ``image.bandNames()``.
+            Supply names if resolving a large lazy stack would exceed EE's interactive memory.
 
     Returns:
-        list[ExportRecord]. One record per region, in collection order.
+        One record per region in collection order, with a v1 manifest, 1-based band indices and the unsharded basename as ``file``.
 
     Raises:
-        ValueError: For an invalid ``product``/``region_id`` name, duplicate region ids, unknown ``dtype``, non-positive ``scale``/``scale_factor``, bad ``band_meta``, empty or duplicate ``band_names``, or an existing export with other parameters (without ``overwrite``).
-        RuntimeError: If a matching manifest's task succeeded but its tif is missing.
+        ValueError: If names are invalid, region IDs repeat, dtype is unknown, scale or factor is nonpositive, metadata is invalid,
+            band names are empty or duplicated, or an existing export lacks a matching hash and overwrite is disabled.
+        RuntimeError: If the matching manifest's task succeeded but its tif is missing; the task is not resubmitted.
         ImportError: If google-cloud-storage is missing and ``skip_existing`` or ``start`` needs it.
     """
     _validate_site_name(product, "product")

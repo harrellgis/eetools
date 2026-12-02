@@ -102,88 +102,35 @@ def run_site_timeseries(
     tile_scale: int = 4,
     min_pixels_per_region: float | None = DEFAULT_MIN_PIXELS_PER_REGION,
 ) -> ee.FeatureCollection:
-    """Run the full site spectral timeseries workflow for annual or monthly compositing.
+    """Build, composite, reduce and export an annual or monthly spectral timeseries per site.
 
-    Derives the AOI from the sites FeatureCollection, builds the sensor collection via
-    the caller-supplied builder, composites to the requested temporal window, reduces
-    per region, exports the result table to Drive, and returns the stats FeatureCollection.
-
-    The ``collection_builder`` should be a partially-applied sensor function whose
-    signature matches ``(aoi, start_date, end_date) -> ee.ImageCollection``:
-
-    .. code-block:: python
-
-        from functools import partial
-        from eetools.sensors.sentinel.preprocessing import get_s2_sr_collection
-        from eetools.workflows import run_site_timeseries
-
-        builder = partial(
-            get_s2_sr_collection,
-            apply_water_masking=True,
-            indices=["NDVI", "EVI", "NBR"],
-        )
-        stats = run_site_timeseries(
-            sites_fc=my_sites,
-            collection_builder=builder,
-            bands=["NDVI", "EVI", "NBR"],
-            start_date="2020-01-01",
-            end_date="2023-01-01",
-            export_folder="my_drive_folder",
-            file_prefix="s2_annual_ndvi",
-            scale=10,  # Sentinel-2 native; required, no default
-        )
+    The AOI is the union of ``sites_fc``; the stats table is exported to Drive and also returned.
+    Example builder: ``partial(get_s2_sr_collection, indices=["NDVI", "EVI"])``.
 
     Args:
-        sites_fc: ee.FeatureCollection of site polygon features. Each feature must
-            carry a ``site_name`` property (or the property named by the
-            ``reduceRegions`` defaults in ``image_collection_to_region_stats_fc``).
-            The combined geometry is used as the AOI for the collection builder.
-        collection_builder: Callable with signature
-            ``(aoi: ee.Geometry, start_date: str | ee.Date, end_date: str | ee.Date)
-            -> ee.ImageCollection``. Typically a partially-applied ``get_*_collection``
-            function with sensor-specific kwargs already bound (via
-            ``functools.partial``). Must return a collection whose images carry the
-            bands named in ``bands``.
-        bands: List of band names to select for compositing and zonal reduction.
-            These must be present in the collection the builder produces (e.g. index
-            band names computed by the builder's ``indices=`` kwarg).
-        start_date: Collection start date as a string ('YYYY-MM-DD') or ee.Date.
-            Passed to both the builder and ``build_period_composites``.
-        end_date: Collection end date as a string or ee.Date.
-        export_folder: Google Drive folder name to write the output CSV into.
-        file_prefix: Filename prefix (without extension) and EE task description.
-        temporal_scale: Temporal aggregation window; 'annual' or 'monthly'
-            (default 'annual').
-        composite_stat: Statistic used to combine images within each window; one of
-            'mean', 'median', or 'sum' (default 'median').
-        reducers: ee.Reducer applied per region per composite image; defaults to
-            mean combined with stdDev and minMax (as defined in
-            ``image_collection_to_region_stats_fc``).
-        scale: Required keyword. Pixel scale in metres for the ``reduceRegions``
-            call; there is no default because it is an accuracy/EECU trade-off that
-            depends on site size. Use the sensor's native scale for site-scale work
-            (10 m Sentinel-2, 30 m HLS/Landsat, 250-500 m MODIS), or one step
-            coarser (e.g. 60 m for HLS, ~4x fewer pixels) to save EECU while
-            keeping dozens of pixels per site; 100-250 m suits large-region
-            summaries.
-        image_properties: List of image property names to copy onto each output
-            feature; when None (default) all scalar image properties are copied.
-        tile_scale: EE tileScale parameter to avoid memory limits (default 4).
-        min_pixels_per_region: Warn (``UserWarning``) if any site covers fewer
-            than this many ``scale``-sized pixels (default 4); the message names
-            the smallest site and suggests a scale. The check costs one
-            ``getInfo()`` round trip; pass None to skip it.
+        sites_fc: Site polygons, each with ``site_name``; their union is the AOI passed to the builder.
+        collection_builder: ``(aoi, start_date, end_date) -> ee.ImageCollection``, usually a ``functools.partial``
+            of a ``get_*_collection`` with sensor kwargs bound; its images must carry ``bands``.
+        bands: Bands to composite and reduce; must exist in the built collection (e.g. from its ``indices=``).
+        start_date: Collection start, 'YYYY-MM-DD' or ee.Date; passed to the builder and the compositing.
+        end_date: Collection end, 'YYYY-MM-DD' or ee.Date.
+        export_folder: Drive folder for the output CSV.
+        file_prefix: Filename prefix (no extension), also the EE task description.
+        temporal_scale: 'annual' (default) or 'monthly'.
+        composite_stat: 'mean', 'median' (default) or 'sum' within each window.
+        reducers: Per-region reducer; None uses mean + stdDev + minMax (``image_collection_to_region_stats_fc``).
+        scale: Required reduction scale in metres, an accuracy/EECU trade-off: native for site work (10 m S2,
+            30 m HLS/Landsat, 250-500 m MODIS), one step coarser to save EECU, 100-250 m for large regions.
+        image_properties: Image properties copied onto each feature; None copies all scalar properties.
+        tile_scale: EE tileScale to avoid memory limits (default 4).
+        min_pixels_per_region: Warn (``UserWarning``, naming the smallest site and a scale) below this many pixels
+            per site (default 4); costs one ``getInfo()``, None skips it.
 
     Returns:
-        ee.FeatureCollection of per-region statistics, one feature per site per
-        composite period, with composite metadata properties and per-band reduction
-        results attached. A batch table-export task to Drive is started as a side
-        effect.
+        Per-site, per-period stats with composite metadata; a Drive table-export task is started as a side effect.
 
     Raises:
-        ValueError: If ``composite_stat`` is not 'mean', 'median', or 'sum', or if
-            ``temporal_scale`` is not 'annual' or 'monthly', or if ``scale`` or
-            ``min_pixels_per_region`` is not positive.
+        ValueError: If composite_stat or temporal_scale is unknown, or scale or min_pixels_per_region is not positive.
     """
     aoi = get_sites_geometry(sites_fc)
     collection = collection_builder(aoi, start_date, end_date)
@@ -384,38 +331,24 @@ def summarize_baseline_layers(
     tile_scale: int = 4,
     include_landcover_areas: bool = True,
 ) -> ee.FeatureCollection:
-    """Summarize baseline layers per site: continuous-layer stats plus optional
-    land-cover class areas.
+    """Summarize baseline layers per site: continuous-layer stats plus optional land-cover areas.
 
-    Reduces the continuous layers (BASELINE_CONTINUOUS_LAYERS) over each site
-    polygon with mean/median/min/max/stdDev, then — when requested — chains a
-    second reduction that sums per-class land-cover area (m^2) onto the same
-    features. No property-based join is needed: reduceRegions already extends
-    each input feature's existing properties, so passing its own output back in
-    as the next reduceRegions call's collection accumulates properties across
-    both passes.
+    Continuous layers (``BASELINE_CONTINUOUS_LAYERS``) get mean/median/min/max/stdDev; class areas (m^2)
+    are added by a second ``reduceRegions`` pass over the first pass's output, so no join is needed.
 
     Args:
-        sites_fc: ee.FeatureCollection of site polygons to summarize over.
-        layers: Layer dict as returned by :func:`build_baseline_layers`; must
-            contain every key in BASELINE_CONTINUOUS_LAYERS, plus 'land_cover'
-            when include_landcover_areas is True.
-        scale_continuous: Pixel scale in metres for the continuous-layer
-            reduction (default 30).
-        scale_landcover: Pixel scale in metres for the land-cover class-area
-            reduction (default 10, matching ESA WorldCover's native resolution).
-        crs: Coordinate reference system for both reductions (default
-            DEFAULT_CRS).
-        tile_scale: EE tileScale parameter to avoid memory limits (default 4).
-        include_landcover_areas: If True (default), chain a
-            summarize_class_areas call (ESA_CLASS_MAP) onto the continuous
-            stats.
+        sites_fc: Site polygons to summarize over.
+        layers: Output of :func:`build_baseline_layers`; needs every ``BASELINE_CONTINUOUS_LAYERS`` key,
+            plus 'land_cover' when include_landcover_areas is True.
+        scale_continuous: Continuous-layer reduction scale in metres (default 30).
+        scale_landcover: Class-area reduction scale in metres (default 10, ESA WorldCover native).
+        crs: CRS for both reductions (default DEFAULT_CRS).
+        tile_scale: EE tileScale to avoid memory limits (default 4).
+        include_landcover_areas: Add one ``<class>_area_m2`` per ``ESA_CLASS_MAP`` entry via summarize_class_areas
+            (default True).
 
     Returns:
-        ee.FeatureCollection with one feature per site, carrying its original
-        properties plus one mean/median/min/max/stdDev property per continuous
-        layer and, when requested, one '<class>_area_m2' property per
-        ESA_CLASS_MAP entry.
+        One feature per site with its original properties, the per-layer stats and, if requested, the class areas.
     """
     continuous_stack = ee.Image.cat(
         [layers[name].rename(name) for name in BASELINE_CONTINUOUS_LAYERS]
@@ -478,26 +411,18 @@ def export_baseline_layers(
 ) -> dict[str, Any]:
     """Export baseline layers, one GeoTIFF per layer, to Drive or Cloud Storage.
 
-    Each layer is exported at its registry ``export_scale_m`` (override per layer
-    with ``scale_dict``). When that is coarser than the layer's native scale it is
-    aggregated first with ``reduceResolution``: mean for continuous layers, mode for
-    categorical ones (e.g. canopy height 1 m -> 10 m mean by default).
-
-    ``dest="gcs"`` writes cloud-optimised GeoTIFFs to
-    ``gs://<bucket>/<prefix>/<layer>.tif`` on ``snapped_transform(region, crs,
-    scale)`` (categorical layers as int16 with no-data -32768, continuous as float32
-    with -9999), skipping layers that already exist when ``skip_existing``. ``crs``
-    must then be a projected CRS (e.g. the project UTM zone), because the scale is
-    in metres.
+    Each layer uses its registry ``export_scale_m`` (or ``scale_dict``); coarser than native, it is first
+    aggregated with ``reduceResolution`` (mean for continuous, mode for categorical layers).
 
     Args:
-        layers: Layer dict as returned by :func:`build_baseline_layers`.
+        layers: Output of :func:`build_baseline_layers`.
         region: Export region shared by every layer (e.g. bbox of all sites + buffer).
         export_folder: Google Drive folder (required for ``dest="drive"``).
         layer_names: Layer keys to export; defaults to every key of ``layers``.
         scale_dict: Per-layer export scale in metres; layers it omits use the registry ``export_scale_m``.
-        crs: Output CRS (default DEFAULT_CRS; pass a projected CRS for ``dest="gcs"``).
-        dest: ``"drive"`` (default) or ``"gcs"``.
+        crs: Output CRS (default DEFAULT_CRS); ``dest="gcs"`` needs a projected CRS, since scales are metres.
+        dest: ``"drive"`` (default) or ``"gcs"``: COGs at ``gs://<bucket>/<prefix>/<layer>.tif`` on the
+            ``snapped_transform`` grid, categorical int16 (no-data -32768), continuous float32 (-9999).
         bucket: Cloud Storage bucket (required for ``dest="gcs"``).
         prefix: Object prefix (required for ``dest="gcs"``).
         skip_existing: ``dest="gcs"`` only: skip layers whose tif already exists.
@@ -585,54 +510,29 @@ def run_baseline_assessment(
     *,
     chm_asset: str | None = None,
 ) -> tuple[dict[str, ee.Image], ee.FeatureCollection]:
-    """Run the full static baseline assessment workflow for a site FeatureCollection.
+    """Build, summarize and export the static baseline layers for a set of sites.
 
-    Reproduces the TGBS_Kwale baseline notebook end-to-end: derives the AOI from
-    ``sites_fc``, builds the static baseline layer stack (terrain, canopy
-    height, land cover, soil carbon, BII, Hansen forest-change — see
-    :func:`build_baseline_layers`), summarizes it per site (continuous stats
-    plus optional land-cover class areas — see :func:`summarize_baseline_layers`),
-    exports the requested layers to Drive as individual GeoTIFFs (see
-    :func:`export_baseline_layers`), and — by default — exports the summary
-    table to the same Drive folder as a CSV.
+    Chains :func:`build_baseline_layers`, :func:`summarize_baseline_layers` and :func:`export_baseline_layers`
+    over the union of ``sites_fc``; by default the summary table is also exported to Drive as a CSV.
 
     Args:
-        sites_fc: ee.FeatureCollection of site polygon features; the combined
-            geometry is used as the AOI for every layer.
-        export_folder: Google Drive folder name to write all rasters (and the
-            summary CSV, when exported) into.
-        layer_names: Layer keys to export as rasters; defaults to every key in
-            BASELINE_LAYER_NAMES (all baseline layers). The returned layers dict
-            and summary table always cover the full baseline stack regardless
-            of this filter.
-        scale_dict: Per-layer raster export scale in metres, keyed by layer
-            name; layers it omits use the registry ``export_scale_m`` (e.g.
-            canopy_height 10 m mean, land_cover 10 m, bii_all 1 km). Pass
-            ``DEFAULT_BASELINE_EXPORT_SCALE`` for the pre-0.7.1 uniform 30 m.
-        crs: Coordinate reference system for both the raster and summary
-            exports (default DEFAULT_CRS).
-        scale_continuous: Pixel scale in metres for the per-site
-            continuous-layer summary (default 30).
-        scale_landcover: Pixel scale in metres for the per-site land-cover
-            class-area summary (default 10).
-        tile_scale: EE tileScale parameter for both summary reductions
-            (default 4).
-        include_landcover_areas: If True (default), the summary table includes
-            one '<class>_area_m2' property per ESA_CLASS_MAP entry.
-        export_summary: If True (default), export the per-site summary table
-            to export_folder as a CSV.
-        summary_file_prefix: Filename prefix (without extension) and EE task
-            description for the summary CSV export (default
-            'baseline_site_summaries').
-        chm_asset: Canopy height asset for the ``canopy_height`` layer (see
-            :func:`build_baseline_layers`); None (default) keeps Meta v1.
+        sites_fc: Site polygons; their union is the AOI for every layer.
+        export_folder: Drive folder for the rasters and the summary CSV.
+        layer_names: Layer keys to export as rasters; default every ``BASELINE_LAYER_NAMES`` key. The returned
+            layers and summary always cover the full stack.
+        scale_dict: Per-layer raster scale in metres; omitted layers use the registry ``export_scale_m``.
+            Pass ``DEFAULT_BASELINE_EXPORT_SCALE`` for the pre-0.7.1 uniform 30 m.
+        crs: CRS for the raster and summary exports (default DEFAULT_CRS).
+        scale_continuous: Per-site continuous-layer summary scale in metres (default 30).
+        scale_landcover: Per-site class-area summary scale in metres (default 10).
+        tile_scale: EE tileScale for both summary reductions (default 4).
+        include_landcover_areas: Include one ``<class>_area_m2`` per ``ESA_CLASS_MAP`` entry (default True).
+        export_summary: Export the per-site summary CSV to export_folder (default True).
+        summary_file_prefix: Summary CSV filename prefix and task description (default 'baseline_site_summaries').
+        chm_asset: Canopy height asset for ``canopy_height`` (see :func:`build_baseline_layers`); None keeps Meta v1.
 
     Returns:
-        tuple of (layers, summary_fc): the full baseline layers dict (as built
-        by build_baseline_layers) and the per-site summary
-        ee.FeatureCollection (as built by summarize_baseline_layers). Raster
-        export tasks (and the summary table export task, when requested) are
-        started as a side effect.
+        (layers, summary_fc); raster and (if requested) summary export tasks are started as a side effect.
     """
     aoi = get_sites_geometry(sites_fc)
     layers = build_baseline_layers(aoi, clip=True, chm_asset=chm_asset)
@@ -689,56 +589,35 @@ def run_seasonal_site_timeseries(
     tile_scale: int = 4,
     min_pixels_per_region: float | None = DEFAULT_MIN_PIXELS_PER_REGION,
 ) -> ee.FeatureCollection:
-    """Run the full site spectral timeseries workflow for seasonal compositing.
+    """Build, composite, reduce and export a per-year seasonal spectral timeseries per site.
 
-    Sibling of :func:`run_site_timeseries` for the seasonal case. The raw
-    collection is filtered to ``[start_date, end_date)`` first (to narrow the
-    EE scan), then :func:`~eetools.compositing.build_seasonal_composites` slices
-    it into per-year windows covering ``season_months`` within each year in
-    ``[start_year, end_year]``.
-
-    ``start_date``/``end_date`` should be at least as wide as the
-    ``start_year``/``end_year`` + ``season_months`` window. Setting them wider
-    (e.g. pulling the full archive) is safe and carries no penalty — the seasonal
-    windowing ignores images outside the requested months.
+    Seasonal sibling of :func:`run_site_timeseries`: the builder's ``[start_date, end_date)`` collection is
+    cut into ``season_months`` windows per year; a wider date range is safe (only the season months are used).
 
     Args:
-        sites_fc: ee.FeatureCollection of site polygon features.
-        collection_builder: Callable with signature
-            ``(aoi, start_date, end_date) -> ee.ImageCollection``.
-        bands: List of band names to select for compositing and zonal reduction.
-        start_date: Raw collection start date; passed directly to the builder.
-        end_date: Raw collection end date; passed directly to the builder.
-        start_year: First year of the seasonal composite series, inclusive.
-        end_year: Last year of the seasonal composite series, inclusive.
-        season_months: ``(start_month, end_month)`` as 1-based integers, both
-            inclusive and in the same calendar year (e.g. ``(3, 5)`` for
-            March–May). Cross-year seasons are not supported.
-        season_name: Label attached as the ``season`` property on each composite
-            (e.g. 'wet', 'dry').
-        export_folder: Google Drive folder name.
-        file_prefix: Filename prefix (without extension) and EE task description.
-        composite_stat: Statistic to combine images within each season window;
-            one of 'mean', 'median', or 'sum' (default 'median').
-        reducers: ee.Reducer applied per region; defaults to mean + stdDev + minMax.
-        scale: Required keyword. Pixel scale in metres for the ``reduceRegions``
-            call; see :func:`run_site_timeseries` for guidance.
-        image_properties: Image properties to copy onto each output feature; None
-            copies all scalar properties.
+        sites_fc: Site polygons; their union is the AOI passed to the builder.
+        collection_builder: ``(aoi, start_date, end_date) -> ee.ImageCollection``.
+        bands: Bands to composite and reduce.
+        start_date: Raw collection start passed to the builder; at least as early as the first season.
+        end_date: Raw collection end passed to the builder; at least as late as the last season.
+        start_year: First season year, inclusive.
+        end_year: Last season year, inclusive.
+        season_months: Inclusive 1-based ``(start, end)`` months, e.g. ``(3, 5)``; cross-year seasons are not supported.
+        season_name: Label stored as the ``season`` property (e.g. 'wet', 'dry').
+        export_folder: Drive folder for the output CSV.
+        file_prefix: Filename prefix (no extension), also the EE task description.
+        composite_stat: 'mean', 'median' (default) or 'sum' within each season window.
+        reducers: Per-region reducer; None uses mean + stdDev + minMax.
+        scale: Required reduction scale in metres; see :func:`run_site_timeseries` for guidance.
+        image_properties: Image properties copied onto each feature; None copies all scalar properties.
         tile_scale: EE tileScale (default 4).
-        min_pixels_per_region: Warn if any site covers fewer than this many
-            ``scale``-sized pixels (default 4); None skips the check.
+        min_pixels_per_region: Warn below this many pixels per site (default 4); None skips the check.
 
     Returns:
-        ee.FeatureCollection of per-region per-year seasonal statistics, each
-        carrying ``year``, ``season``, ``season_months``, ``composite_stat``, and
-        per-band reduction results. A batch table-export task is started as a side
-        effect.
+        Per-site, per-year stats with ``year``, ``season``, ``season_months`` and ``composite_stat``; a Drive export starts.
 
     Raises:
-        ValueError: If ``composite_stat`` is not 'mean', 'median', or 'sum', or if
-            ``season_months`` does not satisfy ``1 ≤ start ≤ end ≤ 12``, or if
-            ``scale`` or ``min_pixels_per_region`` is not positive.
+        ValueError: If composite_stat is unknown, season_months is not a valid in-year pair, or scale or min_pixels_per_region is not positive.
     """
     aoi = get_sites_geometry(sites_fc)
     collection = collection_builder(aoi, start_date, end_date)

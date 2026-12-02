@@ -64,45 +64,6 @@ ASI_BAND_LETTERS = {
 
 #################### SENTINEL-2 ##########################
 S2_BANDS = ["B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8", "B8A", "B11", "B12"]
-S2_ALL_BANDS = [
-    "B1",  # AEROSOL
-    "B2",  # BLUE
-    "B3",  # GREEN
-    "B4",  # RED
-    "B5",  # RE1
-    "B6",  # RE2
-    "B7",  # RE3
-    "B8",  # NIR
-    "B8A",  # NARROW_NIR
-    "B11",  # SWIR1
-    "B12",  # SWIR2
-    "NDVI",
-    "kNDVI_fixed",
-    "Fpar",
-    "EVI",
-    "NDWI",
-    "MNDWI",
-    "SAVI",
-    "NDMI",
-    "NBR",
-    "NIRv",
-    "BSI",
-    "NDRE",
-]
-S2_INDEX_BANDS = [
-    "NDVI",
-    "kNDVI_fixed",
-    "Fpar",
-    "EVI",
-    "NDWI",
-    "MNDWI",
-    "SAVI",
-    "NDMI",
-    "NBR",
-    "NIRv",
-    "BSI",
-    "NDRE",
-]
 S2_BAND_MAP = {
     "blue": "B2",
     "green": "B3",
@@ -148,38 +109,6 @@ HLS_COMMON_BANDS = ["BLUE", "GREEN", "RED", "NIR", "SWIR1", "SWIR2"]
 HLS_L30_SOURCE_BANDS = ["B2", "B3", "B4", "B5", "B6", "B7"]
 HLS_S30_SOURCE_BANDS = ["B2", "B3", "B4", "B8A", "B11", "B12"]
 
-HLS_ALL_BANDS = [
-    "BLUE",
-    "GREEN",
-    "RED",
-    "NIR",
-    "SWIR1",
-    "SWIR2",
-    "NDVI",
-    "kNDVI_fixed",
-    "Fpar",
-    "EVI",
-    "NDWI",
-    "MNDWI",
-    "SAVI",
-    "NDMI",
-    "NBR",
-    "NIRv",
-    "BSI",
-]
-HLS_INDEX_BANDS = [
-    "NDVI",
-    "kNDVI_fixed",
-    "Fpar",
-    "EVI",
-    "NDWI",
-    "MNDWI",
-    "SAVI",
-    "NDMI",
-    "NBR",
-    "NIRv",
-    "BSI",
-]
 HLS_BAND_MAP = {
     "blue": "BLUE",
     "green": "GREEN",
@@ -201,22 +130,6 @@ HLS_SCALE = 30
 
 #################### LANDSAT-8 ##########################
 L8_BANDS = ["SR_B2", "SR_B3", "SR_B4", "SR_B5", "SR_B6", "SR_B7"]
-L8_INDEX_BANDS = [
-    "NDVI",
-    "kNDVI_fixed",
-    "Fpar",
-    "EVI",
-    "NDWI",
-    "MNDWI",
-    "SAVI",
-    "NDMI",
-    "NBR",
-    "NIRv",
-    "BSI",
-]
-# Landsat keeps its native SR_B* band names (unlike HLS, which renames), so the
-# full processed band set is the base bands followed by the appended indices.
-L8_ALL_BANDS = L8_BANDS + L8_INDEX_BANDS
 L8_BAND_MAP = {
     "blue": "SR_B2",
     "green": "SR_B3",
@@ -247,8 +160,6 @@ LANDSAT_SCALE = L8_SCALE  # 30 m
 # Landsat 9 (OLI) is band-for-band identical to Landsat 8 (OLI).
 L9_BANDS = L8_BANDS
 L9_BAND_MAP = L8_BAND_MAP
-L9_INDEX_BANDS = L8_INDEX_BANDS
-L9_ALL_BANDS = L8_ALL_BANDS
 
 # Landsat 5 (TM) and Landsat 7 (ETM+) share the TM/ETM+ band layout: reflective bands
 # numbered 1-5,7 with NO coastal-aerosol band, so every band is SHIFTED down by one
@@ -262,8 +173,6 @@ TM_BAND_MAP = {
     "swir1": "SR_B5",
     "swir2": "SR_B7",
 }
-TM_INDEX_BANDS = L8_INDEX_BANDS  # same index set (no red-edge band -> no NDRE)
-TM_ALL_BANDS = TM_BANDS + TM_INDEX_BANDS
 
 #################### MODIS LAI/Fpar ##########################
 MODIS_LAI_FPAR_BANDS = [
@@ -703,12 +612,6 @@ LANDTRENDR_SENSORS = {
     "L9": (L9_SR_COLLECTION, L9_BANDS, True),
 }
 
-# Normalized greenness/moisture indices historically offered as the segmentation index.
-# Loss = NEGATIVE delta for these, so they are multiplied by -1 to make loss-positive for
-# segmentation (dist_dir = -1). The segmentation/FTV builders are no longer limited to this
-# tuple: any INDEX_REGISTRY index computable from LANDTRENDR_BAND_MAP is accepted, with its
-# loss orientation taken from LANDTRENDR_DIST_DIR (default LANDTRENDR_DEFAULT_DIST_DIR).
-LANDTRENDR_NORMALIZED_INDICES = ("NBR", "NDVI", "NDMI")
 
 # Logical band-map keys -> LandTrendr common band names, so ANY INDEX_REGISTRY index can be
 # computed on a common-band medoid composite via the generic index registry. There are no
@@ -855,7 +758,6 @@ REGION_BOUNDS_MAX_ERROR_M = 1
 SIGMA = 0.15  # default kNDVI sigma
 
 DEFAULT_MAX_PIXELS = 1e13
-DEFAULT_FILE_FORMAT = "GeoTIFF"
 DEFAULT_CRS = "EPSG:4326"
 
 #################### COMPOSITING (eetools.compositing) ##########################
@@ -1008,8 +910,6 @@ TERRACLIMATE_SCALES = {
     "tmmn": 0.1,
     "tmmx": 0.1,
 }
-# Output band names of get_terraclimate_climatology().
-TERRACLIMATE_CLIMATOLOGY_BANDS = ["cwd", "aridity", "tmin", "tmax"]
 
 #################### WorldClim V1 BIO (static ~1 km bioclim) ##########################
 WORLDCLIM_BIO_IMAGE = "WORLDCLIM/V1/BIO"

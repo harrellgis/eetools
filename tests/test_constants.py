@@ -80,12 +80,6 @@ def test_collection_ids_are_non_empty_strings(collection_id):
     assert isinstance(collection_id, str) and collection_id.strip()
 
 
-def test_index_bands_are_subset_of_all_bands():
-    assert set(C.S2_INDEX_BANDS).issubset(set(C.S2_ALL_BANDS))
-    assert set(C.HLS_INDEX_BANDS).issubset(set(C.HLS_ALL_BANDS))
-    assert set(C.L8_INDEX_BANDS).issubset(set(C.L8_ALL_BANDS))
-
-
 def test_cloud_filter_thresholds_are_percentages():
     thresholds = (
         C.CLOUD_FILTER,

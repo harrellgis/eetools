@@ -1,27 +1,6 @@
-"""Ready-made Earth Engine visualization parameter dictionaries for geemap.
+"""Visualisation presets for ``geemap.Map.add_layer(layer, vis_params, name)`` or EE visParams.
 
-Each constant is a plain dict suitable for passing straight to
-``geemap.Map.add_layer(layer, vis_params, name)`` (or any EE visualization call that
-takes ``visParams``), so notebooks can import a styling preset instead of
-reconstructing it inline.
-
-Flavours:
-
-* **Single-band index layers** — ``{"min", "max", "palette"}`` for the indices the
-  package appends (see ``S2_INDEX_BANDS`` / ``sensors/indices.py``); ranges are the
-  index value ranges (mostly -1..1).
-* **RGB composites** — ``{"bands", "min", "max", "gamma"}`` referencing raw EE band
-  names from ``constants.py``. ``min``/``max`` assume the **scaled-reflectance**
-  output of the ``get_*_collection`` builders (which apply each sensor's scale
-  factor/offset, so reflectance is ~0-1) — not raw DN.
-* **Terrain** — elevation/slope/aspect/hillshade single-band layers for the
-  Copernicus DEM and ``ee.Terrain`` products (see ``sensors/dem``).
-* **Vector styling** — ``{"color", "width", ...}`` for site/boundary FeatureCollections.
-* **Derived products** — palettes for downstream metrics (e.g. Biodiversity
-  Intactness Index).
-
-Palettes and ranges are ported from the NIP Habitat Health Metric project. They are
-starter defaults; copy and tweak per AOI/season as needed.
+Index ``{min, max, palette}`` (mostly -1 to 1); RGB ``{bands, min, max, gamma}`` on scaled reflectance (~0-1), not raw DN; vectors ``{color, width}``.
 """
 
 import copy
@@ -558,19 +537,15 @@ def change_vis_min_max(
     new_min: float,
     new_max: float,
 ) -> dict:
-    """Return a copy of a visualization-params dict with new min/max stretch values.
-
-    Use this to re-stretch a preset (e.g. NDVI_VIS_PARAMS) for a specific AOI/index
-    without authoring a new dict. The input dict is not modified — the shared module-level
-    presets are safe to pass in.
+    """Copy a visualization preset and replace its stretch limits.
 
     Args:
-        vis_params: A visualization-params dict (e.g. one of the *_VIS_PARAMS presets), typically containing 'min', 'max', and 'palette'.
-        new_min: New minimum stretch value.
-        new_max: New maximum stretch value.
+        vis_params: Existing visualization settings, such as NDVI_VIS_PARAMS.
+        new_min: Lower stretch limit in the layer's units.
+        new_max: Upper stretch limit in the layer's units.
 
     Returns:
-        A new dict identical to vis_params but with 'min' and 'max' set to the new values.
+        Deep copy of vis_params with 'min' and 'max' replaced.
 
     Raises:
         ValueError: If new_min is not less than new_max.

@@ -23,22 +23,14 @@ DIST_DIR = LANDTRENDR_DEFAULT_DIST_DIR
 
 
 def medoid_composite(collection: ee.ImageCollection, bands: list[str]) -> ee.Image:
-    """Reduce a collection to a per-pixel medoid composite (best single observation).
-
-    The medoid is the observation whose multiband value is closest (smallest summed
-    squared distance) to the per-band median across the window — a best-pixel reducer
-    that, unlike a per-band median, returns real co-registered observations.
+    """Select the observed pixel nearest the per-band median by summed squared distance.
 
     Args:
-        collection: ee.ImageCollection to composite; must contain the named bands.
-        bands: Band names used both for the distance computation and the output.
+        collection: Source scenes containing all requested bands.
+        bands: Band names used for both distance and output.
 
     Returns:
-        ee.Image medoid composite containing only the named bands, cast to float32. When
-        ``collection`` is empty (a LandTrendr year with zero scenes after date/sensor
-        filtering) a fully-masked float32 image with the same band names is returned, so
-        downstream ``.select`` / index math and the LandTrendr time series treat that year as
-        all-missing rather than crashing on a 0-band image.
+        Co-registered float32 bands, fully masked with the same band names if the collection is empty.
     """
     collection = ee.ImageCollection(collection)
     has_images = collection.size().gt(0)
@@ -66,18 +58,7 @@ def medoid_composite(collection: ee.ImageCollection, bands: list[str]) -> ee.Ima
 
 
 def _harmonize_oli_to_etm(image: ee.Image) -> ee.Image:
-    """Apply the Roy et al. 2016 OLI->ETM+ transform to a common-band reflectance image.
-
-    Brings Landsat 8/9 (OLI) reflectance onto the Landsat 5/7 (TM/ETM+) baseline so a
-    multi-sensor annual series has no spectral step at the 2013 sensor boundary. Applies
-    ``etm = (oli - intercept) / slope`` per band (matching the emaprlab LandTrendr.js).
-
-    Args:
-        image: ee.Image with bands renamed to LANDTRENDR_COMMON_BANDS, in C2 reflectance.
-
-    Returns:
-        ee.Image of harmonized reflectance with the same common band names.
-    """
+    """Transform OLI C2 reflectance to ETM+ as (OLI − intercept) / slope using Roy et al. (2016) coefficients from constants.py."""
     slopes = ee.Image.constant(ROY_OLI_TO_ETM_SLOPES).rename(LANDTRENDR_COMMON_BANDS)
     intercepts = ee.Image.constant(ROY_OLI_TO_ETM_INTERCEPTS).rename(
         LANDTRENDR_COMMON_BANDS
@@ -86,16 +67,7 @@ def _harmonize_oli_to_etm(image: ee.Image) -> ee.Image:
 
 
 def _prep_scene(image: ee.Image, source_bands: list[str], is_oli: bool) -> ee.Image:
-    """Scale a cloud-masked Landsat scene, rename to common bands, and harmonize OLI.
-
-    Args:
-        image: Cloud-masked raw Landsat C2 L2 ee.Image (output of build_cloudfree_landsat_col).
-        source_bands: The sensor's reflective bands in BLUE,GREEN,RED,NIR,SWIR1,SWIR2 order.
-        is_oli: True for Landsat 8/9 (apply Roy OLI->ETM+ harmonization); False for TM/ETM+.
-
-    Returns:
-        ee.Image of harmonized reflectance with LANDTRENDR_COMMON_BANDS, preserving system:time_start.
-    """
+    """Scale cloud-free Landsat C2 L2 bands in BLUE,GREEN,RED,NIR,SWIR1,SWIR2 order, harmonize OLI, and preserve system:time_start."""
     source = image
     scaled = (
         image.select(source_bands)
@@ -111,21 +83,7 @@ def _prep_scene(image: ee.Image, source_bands: list[str], is_oli: bool) -> ee.Im
 def _growing_season_range(
     year: int, start_day: str, end_day: str
 ) -> tuple[ee.Date, ee.Date]:
-    """Build the [start, end) date window for a composite year.
-
-    When ``start_day <= end_day`` the window is within the calendar year. When
-    ``start_day > end_day`` the season crosses the new year (southern-hemisphere case):
-    the window runs from ``year-start_day`` into ``(year+1)-end_day`` and is labelled by
-    ``year``.
-
-    Args:
-        year: Calendar year that labels the composite.
-        start_day: Window start as 'MM-DD'.
-        end_day: Window end as 'MM-DD'.
-
-    Returns:
-        (start_date, end_date) as ee.Date; end_date is exclusive.
-    """
+    """Build the half-open MM-DD season window, advancing the end year if end_day precedes start_day."""
     start = ee.Date(f"{year}-{start_day}")
     end_year = year if start_day <= end_day else year + 1
     end = ee.Date(f"{end_year}-{end_day}")
@@ -133,44 +91,14 @@ def _growing_season_range(
 
 
 def _natural_index(composite: ee.Image, index: str) -> ee.Image:
-    """Compute a natural-signed index band on a common-band composite (no loss orientation).
-
-    Drives the generic INDEX_REGISTRY via LANDTRENDR_BAND_MAP, so any registered index whose
-    bands the Landsat common-band composite provides can be used (for FTV bands).
-
-    Args:
-        composite: ee.Image with LANDTRENDR_COMMON_BANDS.
-        index: Any INDEX_REGISTRY name computable from the common bands (see LANDTRENDR_BAND_MAP).
-
-    Returns:
-        ee.Image single band named ``index``, in its natural sign.
-
-    Raises:
-        ValueError: If ``index`` is unknown or requires band_map keys the common bands lack
-            (e.g. a red-edge index such as NDRE/CIred_edge, which Landsat cannot provide).
-    """
+    """Compute the named index in its natural sign via LANDTRENDR_BAND_MAP, raising ValueError for unknown or unsupported indices."""
     # Validate the index is known and computable from the common bands (raises otherwise).
     resolve_index_names(LANDTRENDR_BAND_MAP, indices=[index])
     return INDEX_REGISTRY[index].compute(composite, LANDTRENDR_BAND_MAP)
 
 
 def _segmentation_band(composite: ee.Image, index: str) -> ee.Image:
-    """Compute the loss-positive segmentation band from a common-band composite.
-
-    Orients the index so vegetation loss / disturbance is a POSITIVE delta, as LandTrendr
-    requires: greenness/moisture indices (dist_dir -1) are negated, while bare-soil /
-    burned-area indices (dist_dir +1, per LANDTRENDR_DIST_DIR) are used as-is.
-
-    Args:
-        composite: ee.Image with LANDTRENDR_COMMON_BANDS.
-        index: Any INDEX_REGISTRY name computable from the common bands (see LANDTRENDR_BAND_MAP).
-
-    Returns:
-        ee.Image single band named ``index``, oriented so vegetation loss is positive.
-
-    Raises:
-        ValueError: If ``index`` is unknown or requires band_map keys the common bands lack.
-    """
+    """Orient the named band loss-positive via LANDTRENDR_DIST_DIR (default DIST_DIR), raising ValueError for unknown or unsupported indices."""
     band = _natural_index(composite, index)
     dist_dir = LANDTRENDR_DIST_DIR.get(index, LANDTRENDR_DEFAULT_DIST_DIR)
     # Orient loss-positive so LandTrendr sees vegetation loss / degradation as a rise.
@@ -184,21 +112,20 @@ def build_annual_composite(
     end_day: str = "12-31",
     sensors: tuple[str, ...] = ("L5", "L7", "L8", "L9"),
 ) -> ee.Image:
-    """Build one harmonized, cloud-masked medoid reflectance composite for a year.
-
-    Merges the cloud-masked scenes of every requested sensor over the growing-season
-    window, scales + renames them to common bands (Roy-harmonizing OLI), and medoid-
-    composites to a single image. Sensors with no scenes in the window contribute nothing.
+    """Build a cloud-masked Landsat medoid reflectance composite for the growing season.
+    Scale scenes to common bands and Roy-harmonize Landsat 8/9 to the Landsat 5/7 baseline.
+    Sensors without scenes contribute nothing.
 
     Args:
-        aoi: Area of interest as ee.Geometry.
-        year: Calendar year that labels the composite.
-        start_day: Growing-season window start as 'MM-DD' (default full year).
-        end_day: Growing-season window end as 'MM-DD'; if before start_day the window crosses the new year.
-        sensors: Landsat sensors to fuse (keys of LANDTRENDR_SENSORS).
+        aoi: Area to composite.
+        year: Calendar year in which the season starts.
+        start_day: Inclusive season start (MM-DD), January 1 by default.
+        end_day: Exclusive season end (MM-DD), December 31 by default.
+            An end before start_day falls in the following year.
+        sensors: LANDTRENDR_SENSORS keys to fuse, defaulting to L5, L7, L8 and L9.
 
     Returns:
-        ee.Image medoid composite with LANDTRENDR_COMMON_BANDS and system:time_start set to the year.
+        Float32 LANDTRENDR_COMMON_BANDS, fully masked if no scenes remain, with system:time_start set to August 1 of year.
     """
     start, end = _growing_season_range(year, start_day, end_day)
 
@@ -226,35 +153,25 @@ def build_landtrendr_collection(
     end_day: str = "12-31",
     sensors: tuple[str, ...] = ("L5", "L7", "L8", "L9"),
 ) -> ee.ImageCollection:
-    """Build the annual one-image-per-year input collection for LandTrendr.
-
-    For each year in ``[start_year, end_year]`` it builds a multi-sensor harmonized medoid
-    composite, then assembles the LandTrendr input image: band 1 is the loss-positive
-    ``segmentation_index`` (the band LandTrendr segments), band 2 is an internal
-    natural-signed duplicate of the segmentation index (LANDTRENDR_SEGMENTATION_SELF_BAND),
-    followed by any natural-signed fit-to-vertices (FTV) index bands. The self-duplicate
-    exists purely so get_fitted_stack(index=None) can recover the segmentation index's own
-    DENSE annual fitted trajectory via the FTV mechanism, instead of the raw "LandTrendr"
-    band's fitted-value row, which is only populated for years a pixel had a valid
-    (unmasked) observation and is therefore genuinely ragged per pixel.
+    """Build one harmonized Landsat medoid index image per year for LandTrendr.
+    Use get_fitted_stack(index=None) for dense annual fits from the natural-signed duplicate.
+    The raw LandTrendr fitted row contains only years with valid observations at each pixel.
 
     Args:
-        aoi: Area of interest as ee.Geometry.
+        aoi: Area to composite.
         start_year: First composite year (inclusive).
         end_year: Last composite year (inclusive).
-        segmentation_index: Index LandTrendr segments on; any INDEX_REGISTRY index computable
-            from the Landsat common bands (see LANDTRENDR_BAND_MAP), oriented loss-positive via
-            LANDTRENDR_DIST_DIR (default 'NBR').
-        ftv_indices: Additional indices to carry as natural-signed FTV bands; each any
-            INDEX_REGISTRY index computable from the common bands, and different from
-            segmentation_index. Default none.
-        start_day: Growing-season window start as 'MM-DD' (default full year).
-        end_day: Growing-season window end as 'MM-DD' (crosses the new year if before start_day).
+        segmentation_index: INDEX_REGISTRY name supported by LANDTRENDR_BAND_MAP (default NBR).
+            Band 1 is the segmented band, loss-positive via ``LANDTRENDR_DIST_DIR[index]`` (else DIST_DIR).
+        ftv_indices: Additional natural-signed fit-to-vertices indices (None adds none).
+            Use INDEX_REGISTRY names supported by LANDTRENDR_BAND_MAP, excluding segmentation_index.
+        start_day: Inclusive season start (MM-DD), January 1 by default.
+        end_day: Exclusive season end (MM-DD), December 31 by default.
+            An end before start_day falls in the following year.
         sensors: Landsat sensors to fuse (default all of L5/L7/L8/L9).
 
     Returns:
-        ee.ImageCollection of one image per year, band order
-        [segmentation_index, LANDTRENDR_SEGMENTATION_SELF_BAND, *ftv_indices], sorted by time.
+        Time-sorted series with bands [segmentation_index, LANDTRENDR_SEGMENTATION_SELF_BAND (natural sign), *ftv_indices].
 
     Raises:
         ValueError: If start_year > end_year, an FTV index duplicates the segmentation index,

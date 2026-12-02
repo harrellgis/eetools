@@ -144,3 +144,49 @@ histogram only from pixels near Canny edges, where both classes are present in
 similar amounts, which keeps the split reliable when one class dominates the
 region (e.g. a little water in a mostly-land scene).
 ```
+
+## src/eetools/workflows.py (task 2, Claude-built: Codex usage limit)
+
+**`run_site_timeseries`**: the full `functools.partial(get_s2_sr_collection, ...)` + `run_site_timeseries(...)` code example, condensed to a one-line builder example. Also dropped: "or the property named by the reduceRegions defaults in image_collection_to_region_stats_fc".
+
+**`summarize_baseline_layers`**
+```text
+No property-based join is needed: reduceRegions already extends each input feature's existing properties, so passing its own output back in as the next reduceRegions call's collection accumulates properties across both passes.
+```
+(condensed to "a second reduceRegions pass over the first pass's output, so no join is needed")
+
+**`export_baseline_layers`**
+```text
+(e.g. canopy height 1 m -> 10 m mean by default)
+```
+
+**`run_baseline_assessment`**
+```text
+Reproduces the TGBS_Kwale baseline notebook end-to-end
+(terrain, canopy height, land cover, soil carbon, BII, Hansen forest-change — see build_baseline_layers)
+(e.g. canopy_height 10 m mean, land_cover 10 m, bii_all 1 km)
+```
+
+**`run_seasonal_site_timeseries`**
+```text
+(to narrow the EE scan)
+Cross-year seasons are not supported.   [kept as "in one calendar year"]
+```
+
+## src/eetools/compositing.py (task 2, Claude-built)
+
+**`build_period_stack`**
+```text
+Index bands carry typed ranges (e.g. Float<-1, 1>), and Earth Engine refuses to merge them with the placeholder that keeps empty periods ("Expected a homogeneous image collection").
+QA layers (qa_layers, opt-in; the defaults leave the band list unchanged)
+(scene loading and masking, the main cost, is shared)
+An observation on the first day gives 0 at the start
+It shows a window that is "clear" only at its ends.
+measure it on one window.
+with a median composite each band's median can come from a different scene
+```
+
+**`collection_lineage`**
+```text
+which makes a changed scene set (e.g. an archive reprocessing) visible
+```

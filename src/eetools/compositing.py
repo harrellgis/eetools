@@ -128,24 +128,18 @@ def build_composite(
     add_clear_count: bool = False,
     qa_layers: Sequence[str] = (),
 ) -> ee.Image:
-    """Reduce an ImageCollection to a single composite image.
+    """Reduce an already date-filtered ImageCollection to one composite image.
 
-    Applies the specified statistic across all images in the collection after
-    selecting the requested bands. Use this when you have already filtered a
-    collection to a date window and need one composite image. For multi-period
-    compositing see :func:`build_period_composites`, :func:`build_seasonal_composites`
-    and :func:`build_period_stack`.
+    For multi-period compositing use :func:`build_period_composites`, :func:`build_seasonal_composites` or
+    :func:`build_period_stack`.
 
     Args:
-        collection: ee.ImageCollection to composite.
-        bands: List of band names to select before compositing.
-        composite_stat: Statistic used to combine images; one of 'mean',
-            'median', or 'sum' (default 'median').
-        add_clear_count: Add a uint16 'clear_count' band: the number of
-            unmasked observations of the first band in ``bands`` per pixel
-            (cloud-free valid observations when the collection is cloud-masked).
-            Same as ``"clear_count"`` in ``qa_layers``.
-        qa_layers: Per-pixel QA layers (see :func:`build_period_stack`): ``"clear_count"`` and ``"doy"``. Without a window, ``obs_doy_*`` is the calendar day of year of each observation (it restarts at 1 on 1 January). ``"gap"`` needs a window, so it is not available here.
+        collection: Images to composite.
+        bands: Bands to select before compositing.
+        composite_stat: 'mean', 'median' (default) or 'sum'.
+        add_clear_count: Add uint16 ``clear_count``, unmasked observations of the first band per pixel (cloud-free
+            observations for a cloud-masked collection); same as ``"clear_count"`` in ``qa_layers``.
+        qa_layers: ``"clear_count"`` and/or ``"doy"`` (see :func:`build_period_stack`); without a window ``obs_doy_*`` is the calendar day of year (restarts at 1 on 1 January). ``"gap"`` needs a window and is not available here.
 
     Returns:
         ee.Image of the composited bands, then the requested QA bands (``clear_count`` uint16, masked where 0; ``obs_doy_*`` float).
@@ -330,47 +324,20 @@ def build_period_stack(
     band_name: str = PERIOD_BAND_NAME,
     qa_layers: Sequence[str] = (),
 ) -> ee.Image:
-    """Composite each named period and stack the results into one multi-band image,
-    keeping every period, including empty ones.
+    """Composite each named period into one multi-band image, keeping empty periods as masked bands.
 
-    Use this when the band list must be fixed by the arguments alone, e.g. for
-    export stacks with manifests or parameter hashes. :func:`build_period_composites`
-    and :func:`build_seasonal_composites` drop empty periods instead. Here an empty
-    period, or a pixel with no clear observation, gives masked composite bands and
-    ``clear_count`` 0.
-
-    Bands are cast to float before compositing. Index bands carry typed ranges
-    (e.g. ``Float<-1, 1>``), and Earth Engine refuses to merge them with the
-    placeholder that keeps empty periods ("Expected a homogeneous image collection").
-    The cast leaves the values unchanged.
-
-    QA layers (``qa_layers``, opt-in; the defaults leave the band list unchanged):
-
-    - ``"clear_count"``: a uint16 band with the number of clear (unmasked) observations
-      of the first band, 0 where there is none. Same as ``add_clear_count=True``.
-    - ``"doy"``: ``obs_doy_median``, ``obs_doy_min`` and ``obs_doy_max``, the median,
-      earliest and latest day of the clear observations of the first band, counted from
-      1 January of the period's start year (1 = 1 January; a window that crosses a year
-      end continues past 365/366). Masked where there is no clear observation. They
-      describe when the composite's inputs were observed: with a median composite each
-      band's median can come from a different scene, so they are not "the date of the
-      median value". Each image needs ``system:time_start``. Cost: about one extra
-      composited band (scene loading and masking, the main cost, is shared).
-    - ``"gap"``: ``obs_gap_max``, the longest interval in days between consecutive
-      clear observations, with the period's start and end as boundaries (the
-      clear-sky-observation gap statistic of FORCE). An observation on the first day
-      gives 0 at the start; a period without a clear observation gives its length in
-      days. It shows a window that is "clear" only at its ends. Cost: a per-pixel
-      array sort of the observation days, more than "doy"; measure it on one window.
+    Use it when the band list must depend on the arguments alone (export stacks with manifests or hashes);
+    bands are cast to float first so empty-period placeholders merge (values unchanged).
 
     Args:
-        collection: ee.ImageCollection to composite (e.g. a cloud-masked Sentinel-2 collection).
+        collection: Images to composite (e.g. a cloud-masked Sentinel-2 collection); each needs ``system:time_start`` for "doy"/"gap".
         bands: Bands to composite, in output order; the QA layers are computed on the first band's mask (its clear observations).
         periods: (label, start, end) per period, end exclusive; dates as 'YYYY-MM-DD' strings or ee.Date. Labels must be unique and are written into the band names.
-        composite_stat: 'mean', 'median' (default) or 'sum'.
+        composite_stat: 'mean', 'median' (default) or 'sum'; an empty period or a pixel without a clear observation is masked.
         add_clear_count: Add a uint16 ``clear_count`` band per period (0 where no clear observation); same as ``"clear_count"`` in ``qa_layers``.
         band_name: Format string for output band names, with ``{band}`` and ``{label}`` (default ``PERIOD_BAND_NAME``, ``{band}_{label}``); QA bands are named the same way.
-        qa_layers: Per-pixel QA layers to add, any of ``COMPOSITE_QA_LAYERS`` (``"clear_count"``, ``"doy"``, ``"gap"``); default none.
+        qa_layers: Any of ``COMPOSITE_QA_LAYERS``: ``"clear_count"``; ``"doy"`` (``obs_doy_median/min/max`` of clear observations, day 1 = 1 January of the period's start year, continuing past 365/366; not "the date of the median value", about one extra band of cost);
+            ``"gap"`` (``obs_gap_max``, longest gap in days between clear observations with the period bounds as ends, as in FORCE; the period length when none; a per-pixel sort, costlier than "doy").
 
     Returns:
         ee.Image with the bands of :func:`period_stack_band_names`, period by period. Composite, ``obs_doy_*`` and ``obs_gap_max`` bands are float; ``clear_count`` bands are uint16.
@@ -420,28 +387,20 @@ def collection_lineage(
     properties: Sequence[str] = LINEAGE_PROPERTIES,
     max_scenes: int = LINEAGE_MAX_SCENES,
 ) -> dict[str, dict[str, Any]]:
-    """The scenes in each period of a collection, as plain Python (one ``getInfo``).
+    """List the scenes in each period of a collection as plain Python, with one ``getInfo``.
 
-    Scene lineage for a period stack: which images fall in each ``(label, start, end)``
-    period (and touch ``region``), with the requested properties. Metadata only: no
-    pixels are computed, so it costs essentially no EECU. Pass the result to
-    ``io.export_composites_per_site(lineage=...)`` to record it in the manifests (not
-    hashed), which makes a changed scene set (e.g. an archive reprocessing) visible.
-
-    It lists scene-level membership after any scene filter already applied to
-    ``collection`` (e.g. a cloud-cover filter), not per-pixel use: a listed scene can
-    be fully cloud-masked over a pixel. Per-pixel use is ``build_period_stack``'s
-    ``qa_layers`` (``clear_count``, ``doy``).
+    Metadata only (essentially no EECU), after any scene filter already applied; a listed scene may still be
+    masked over a pixel (per-pixel use is ``build_period_stack``'s ``clear_count``/``doy``).
 
     Args:
-        collection: ee.ImageCollection, normally the one passed to :func:`build_period_stack`.
+        collection: Normally the collection passed to :func:`build_period_stack`.
         periods: (label, start, end) per period, end exclusive, as for :func:`build_period_stack`.
         region: Optional ee.Geometry; only scenes intersecting it are listed (e.g. one export window).
         properties: Image properties to record per scene (default ``LINEAGE_PROPERTIES``: ``system:index``, ``system:time_start``); missing ones are None.
         max_scenes: Maximum scenes listed per period (default ``LINEAGE_MAX_SCENES``).
 
     Returns:
-        ``{label: {"start", "end", "n_scenes", "scenes": [{property: value, ..., "datetime": ISO-8601 UTC}]}}``, scenes sorted by time. ``start``/``end`` are ``YYYY-MM-DD`` (end exclusive).
+        ``{label: {"start", "end", "n_scenes", "scenes": [{property: value, ..., "datetime": ISO-8601 UTC}]}}``, scenes sorted by time, for ``io.export_composites_per_site(lineage=...)`` (recorded, not hashed).
 
     Raises:
         ValueError: If periods are empty or labels repeat, properties is empty, or a period holds more than ``max_scenes`` scenes.

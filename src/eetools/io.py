@@ -978,7 +978,7 @@ def build_band_entries(
         bands: Stack band names in export order (e.g. from ``image.bandNames()``).
         scale_factor: Multiplier recorded for scaled bands (default 10000).
         unscaled_bands: Exact names or case-sensitive fnmatch patterns for bands with factor 1; unmatched entries are ignored.
-            See ``SITE_EXPORT_UNSCALED_BANDS`` for default count and observation-timing patterns.
+            Default ``SITE_EXPORT_UNSCALED_BANDS``: ``clear_count``, ``obs_doy_*`` and ``obs_gap*`` name patterns.
         band_meta: Optional values keyed by band, copied verbatim as uninterpreted fields.
 
     Returns:
@@ -1024,10 +1024,10 @@ def manifest_params_hash(manifest: Mapping[str, Any]) -> str:
     ``crs_transform``, ``dtype``, ``nodata`` and ``bands`` (including all band metadata).
 
     Args:
-        manifest: Manifest from ``build_site_manifest``; other fields such as ``created``, ``eetools_version`` and the hash are excluded.
+        manifest: Manifest from ``build_site_manifest``; ``created``, ``eetools_version`` and the hash itself are not hashed.
 
     Returns:
-        Hex SHA-256 digest of the parameters; use the GCS MD5 for file integrity.
+        Hex SHA-256 digest, identical for identical parameters (not a file checksum; that is the GCS MD5).
     """
     payload = {key: manifest[key] for key in _HASHED_MANIFEST_KEYS}
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
@@ -1258,13 +1258,13 @@ def export_composites_per_site(
         product: Product name matching ``[A-Za-z0-9_]+``.
         bucket: Required destination bucket name without ``gs://``.
         prefix: Sanitized path prefix for ``gs://<bucket>/<prefix>/<product>/<region_id>_<product>.{tif,json}``.
-        crs: Output CRS (e.g. project UTM zone); manifest affine matches the tif in EE order (``rasterio.Affine(*t)``).
+        crs: Output CRS (e.g. project UTM zone); the manifest affine is in EE order (``rasterio.Affine(*t)``), not GDAL order.
         scale: Pixel size in CRS units; exports with the same CRS and scale share a grid.
         dtype: Stored pixel type (``"int16"`` by default or ``"float32"``); round multiplied values before casting to int16.
         scale_factor: Multiplier for scaled bands (default 10000); decode as ``stored / scale_factor + offset`` (offset is 0).
         unscaled_bands: Exact names or fnmatch patterns for factor 1; unmatched entries are ignored.
-            See ``SITE_EXPORT_UNSCALED_BANDS`` for default count and observation-timing patterns.
-        nodata: Fill for stored values; defaults to -32768 for int16 and -9999 for float32.
+            Default ``SITE_EXPORT_UNSCALED_BANDS``: ``clear_count``, ``obs_doy_*`` and ``obs_gap*`` name patterns.
+        nodata: Stored (post-scaling) fill value; defaults to -32768 for int16 and -9999 for float32.
         band_meta: Optional per-band fields (e.g. ``metric``, ``period_type``, ``period``, ``unit``, ``source``) copied verbatim.
             Use these fields to identify bands by meaning, since names such as ``clear_count`` contain underscores.
         skip_existing: By default, skip a tif or first shard with matching ``params_hash`` (see ``manifest_params_hash``); without a tif, retry FAILED, CANCELLING

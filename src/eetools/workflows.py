@@ -602,7 +602,7 @@ def run_seasonal_site_timeseries(
         end_date: Raw collection end passed to the builder; at least as late as the last season.
         start_year: First season year, inclusive.
         end_year: Last season year, inclusive.
-        season_months: Inclusive 1-based ``(start, end)`` months in one calendar year, e.g. ``(3, 5)`` for March-May.
+        season_months: Inclusive 1-based ``(start, end)`` months, e.g. ``(3, 5)``; cross-year seasons are not supported.
         season_name: Label stored as the ``season`` property (e.g. 'wet', 'dry').
         export_folder: Drive folder for the output CSV.
         file_prefix: Filename prefix (no extension), also the EE task description.

@@ -337,7 +337,7 @@ def build_period_stack(
         add_clear_count: Add a uint16 ``clear_count`` band per period (0 where no clear observation); same as ``"clear_count"`` in ``qa_layers``.
         band_name: Format string for output band names, with ``{band}`` and ``{label}`` (default ``PERIOD_BAND_NAME``, ``{band}_{label}``); QA bands are named the same way.
         qa_layers: Any of ``COMPOSITE_QA_LAYERS``: ``"clear_count"``; ``"doy"`` (``obs_doy_median/min/max`` of clear observations, day 1 = 1 January of the period's start year, continuing past 365/366; not "the date of the median value", about one extra band of cost);
-            ``"gap"`` (``obs_gap_max``, longest gap in days between clear observations with the period bounds as ends, as in FORCE; the period length when none; a per-pixel sort, costlier than "doy").
+            ``"gap"`` (``obs_gap_max``, longest gap in days between clear observations with the period bounds as ends, as in FORCE; 0 at the start for a first-day observation, the period length when none; a per-pixel sort, costlier than "doy").
 
     Returns:
         ee.Image with the bands of :func:`period_stack_band_names`, period by period. Composite, ``obs_doy_*`` and ``obs_gap_max`` bands are float; ``clear_count`` bands are uint16.
@@ -551,7 +551,7 @@ def build_seasonal_composites(
         bands: Bands to select before compositing.
         start_year: First year to process, inclusive.
         end_year: Last year to process, inclusive.
-        season_months: Inclusive 1-based (start, end) months in the same calendar year (e.g. (3, 5) for March through May).
+        season_months: Inclusive 1-based (start, end) months in one calendar year (e.g. (3, 5)); cross-year seasons are not supported.
         season_name: Label stored as the 'season' property (e.g. 'wet', 'dry').
         composite_stat: 'mean', 'median' (default), or 'sum'.
         add_clear_count: Include uint16 'clear_count', the per-pixel count of unmasked observations of the first band in the season, equivalent to requesting 'clear_count' in qa_layers.

@@ -92,7 +92,7 @@ def get_date_window(
         season_months: Caller-defined (start_month, end_month) per season, e.g. ``{"wet": (3, 6)}``; optional for annual.
 
     Returns:
-        Dates on the first day of the configured months in the respective years, or Jan 1 of the first year and Jan 1 after the last for annual.
+        (start, end) as ee.Date: 1st of start_month in year_start to 1st of end_month in year_end (exclusive), or Jan 1 to Jan 1 after year_end for annual.
 
     Raises:
         ValueError: If a nonannual season is missing from ``season_months``.

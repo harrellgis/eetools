@@ -166,7 +166,7 @@ def reduce_image_over_region(
     """Reduce an image over a region and attach the statistics to a feature.
 
     For client-side size checks, call ``check_region_pixel_coverage`` separately or use
-    ``collection_to_region_timeseries`` for a collection; this reduction can run inside ``.map()``.
+    ``collection_to_region_timeseries``; it does not check region size, so it can run inside ``.map()``.
 
     Args:
         image: Source of band values and scalar non-system properties.

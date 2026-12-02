@@ -1,10 +1,4 @@
-"""Sensor-agnostic masking helpers shared across the per-sensor modules.
-
-The spectral water mask and the mask-application logic are identical for
-Sentinel-2, Landsat, and HLS apart from the NIR band name, so they live here and
-each sensor module wraps them with its band name. Keeping one implementation
-means a threshold or logic change happens in exactly one place.
-"""
+"""Share spectral water masking and mask application across Sentinel-2, Landsat, and HLS."""
 
 import ee
 

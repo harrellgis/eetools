@@ -11,18 +11,14 @@ from eetools.constants import (
 def get_land_cover(
     aoi: ee.Geometry | None = None, *, pin_projection: bool = False
 ) -> ee.Image:
-    """Load the raw ESA WorldCover categorical land-cover classification, optionally
-    clipped to an AOI.
-
-    Unlike :func:`get_esa_land_mask`, this returns the full categorical 'Map' band
-    (class codes 10-100, see ``ESA_CLASS_MAP``) rather than a binary land mask.
+    """Load ESA WorldCover categorical classes. For a binary mask, use get_esa_land_mask().
 
     Args:
-        aoi: Optional area of interest as ee.Geometry; if provided, the image is clipped to it.
-        pin_projection: Set the mosaic's default projection to the native 10 m projection of the collection's first image. A bare ``mosaic()`` has none, which ``reduceResolution`` rejects; pass True before aggregating.
+        aoi: Boundary to clip to, or None for the full extent.
+        pin_projection: Pin the mosaic to the first image's native 10 m projection before reduceResolution.
 
     Returns:
-        ee.Image with a single 'land_cover' band (categorical class codes), clipped to aoi when provided.
+        The 'Map' band renamed to 'land_cover', with codes 10–100 defined in ESA_CLASS_MAP.
     """
     collection = ee.ImageCollection(ESA_WC_COLLECTION)
     land_cover = collection.mosaic().select([ESA_BAND], ["land_cover"])

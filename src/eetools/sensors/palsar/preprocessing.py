@@ -1,13 +1,5 @@
-"""ALOS-2 PALSAR-2 L-band backscatter as gamma-naught.
-
-Two sources:
-
-* the yearly 25 m mosaics (``get_palsar2_yearly``, 2015-2024 in EE);
-* the per-scene ScanSAR Level 2.2 collection (``get_palsar2_scansar``), composited
-  per year over a fixed season with ``palsar2_scansar_composite``. It reaches past
-  the mosaic's last year.
-
-Average backscatter in linear power, never in dB.
+"""Load ALOS-2 PALSAR-2 L-band gamma-naught with get_palsar2_yearly() (25 m mosaics, 2015–2024 in EE).
+Use get_palsar2_scansar() for L2.2 scenes beyond 2024 too. Use palsar2_scansar_composite() for fixed-season annual means in linear power.
 """
 
 from collections.abc import Sequence
@@ -58,17 +50,14 @@ def _dn_to_db(dn: ee.Image) -> ee.Image:
 
 
 def palsar2_dn_to_db(image: ee.Image) -> ee.Image:
-    """Convert PALSAR-2 HH/HV digital numbers to gamma-naught dB, land pixels only.
-
-    gamma0 dB = 10 * log10(DN^2) - 83.0 (JAXA calibration), computed as
-    20 * log10(DN) - 83.0. DN 0 (no data) and every pixel whose ``qa`` is not land
-    (water, layover, radar shadow) are masked.
+    """Convert PALSAR-2 HH/HV digital numbers to gamma-naught dB for land pixels.
+    Apply JAXA calibration (20 × log10(DN) − 83.0) and mask DN 0, water, layover and radar shadow.
 
     Args:
-        image: PALSAR-2 yearly ee.Image with bands HH, HV and qa.
+        image: Yearly PALSAR-2 mosaic with 'HH', 'HV' and 'qa'.
 
     Returns:
-        ee.Image with float bands ``HH`` and ``HV`` in dB, properties preserved.
+        Float 'HH' and 'HV' in dB with source properties preserved.
     """
     image = ee.Image(image)
     db = (
@@ -186,30 +175,23 @@ def get_palsar2_scansar(
     mask_quality: bool = True,
     linear: bool = False,
 ) -> ee.ImageCollection:
-    """PALSAR-2 ScanSAR L2.2 scenes (25 m), terrain-flattened gamma-naught.
-
-    Keeps only scenes whose ``Polarizations`` property contains every requested
-    polarisation; the collection also holds single-pol HH scenes. Each scene is
-    converted with ``palsar2_scansar_to_gamma0``. Scenes keep their own UTM
-    projection, and ``system:time_start`` is preserved.
-
-    Use the same season every year (``palsar2_scansar_composite``). ScanSAR scenes
-    mix incidence angles, look directions and soil-moisture states, so comparing
-    different seasons confounds structure with moisture.
+    """Load 25 m PALSAR-2 ScanSAR L2.2 scenes as terrain-flattened gamma-naught.
+    Use palsar2_scansar_composite() for annual comparisons over the same season.
 
     Args:
-        aoi: Area of interest as ee.Geometry.
-        start_date: Start date (inclusive), 'YYYY-MM-DD' or ee.Date.
-        end_date: End date (exclusive), 'YYYY-MM-DD' or ee.Date.
-        polarizations: Polarisations every kept scene must have (default ('HH', 'HV')); they become the output bands.
-        mask_quality: Mask every pixel whose ``MSK`` class is not valid (default True).
-        linear: Return linear power instead of dB (default False).
+        aoi: Area used to filter scenes.
+        start_date: Inclusive start date (YYYY-MM-DD for string dates).
+        end_date: Exclusive end date (YYYY-MM-DD for string dates).
+        polarizations: Output bands required in each scene's 'Polarizations' property
+            (default HH and HV, which excludes HH-only scenes).
+        mask_quality: Mask invalid 'MSK' pixels by default. False keeps them.
+        linear: Return linear power if True, or dB by default.
 
     Returns:
-        ee.ImageCollection of float polarisation bands plus ``LIN`` (degrees), with ``backscatter_unit`` set on each image.
+        Float polarization bands plus 'LIN' (degrees), retaining scene UTM, 'system:time_start' and setting 'backscatter_unit'.
 
     Raises:
-        ValueError: If ``polarizations`` is invalid, the date range is reversed, or it falls outside the ScanSAR record over the AOI.
+        ValueError: If polarizations is invalid or the dates are reversed or outside the ScanSAR record over the AOI.
     """
     pols = _check_polarizations(polarizations)
     start, end = ee.Date(start_date), ee.Date(end_date)

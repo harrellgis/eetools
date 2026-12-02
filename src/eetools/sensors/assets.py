@@ -1,8 +1,5 @@
-"""Resolution and pre-flight checks for user-uploaded Earth Engine assets.
-
-The VECEA and SoilGrids WRB layers are uploaded assets, not catalog datasets, so code
-running under another Cloud project fails unless that account can read them. Asset IDs
-resolve as: explicit argument -> environment variable -> constant default.
+"""Resolve IDs and check read access for uploaded VECEA and SoilGrids WRB assets.
+IDs resolve in order from explicit argument to environment variable to constant default.
 """
 
 import os
@@ -46,23 +43,19 @@ def check_required_assets(
     asset_overrides: dict[str, str] | None = None,
     keys: tuple[str, ...] = ("vecea", "soilgrids_wrb"),
 ) -> dict[str, str]:
-    """Pre-flight check that every required uploaded asset is readable.
-
-    Calls ``ee.data.getAsset`` once per asset, so a permission or not-found problem is
-    reported up front with the remedies, instead of as an opaque error deep inside a
-    reduction.
+    """Check read access to required uploaded assets before running reductions.
+    Call ee.data.getAsset once per requested asset.
 
     Args:
-        asset_overrides: Optional ``{key: asset_id}`` overrides (e.g. ``{"vecea": ...}``).
-        keys: Asset keys to check (default both VECEA and SoilGrids WRB).
+        asset_overrides: Overrides keyed by asset name (e.g. {"vecea": ...}); None uses normal ID resolution.
+        keys: Asset keys to check, defaulting to VECEA and SoilGrids WRB.
 
     Returns:
-        Dict mapping each key to the resolved, readable asset ID.
+        Resolved, readable asset IDs keyed by asset name.
 
     Raises:
-        SiteSelectionAssetError: If an asset cannot be read, naming the asset, the
-            session's project, and the remedies (share it, or copy it with
-            ``ee.data.copyAsset`` and point the override at the copy).
+        SiteSelectionAssetError: If an asset is missing or unreadable, naming it and the session project;
+            share the asset or copy it with ee.data.copyAsset and override its ID.
     """
     overrides = asset_overrides or {}
     unknown = sorted(set(overrides) - set(UPLOADED_ASSETS))

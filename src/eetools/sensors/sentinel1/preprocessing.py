@@ -43,32 +43,22 @@ def get_s1_grd_collection(
     apply_edge_masking: bool = True,
     apply_speckle_filtering: bool = True,
 ) -> ee.ImageCollection:
-    """Build a homogeneous, edge-masked, speckle-filtered Sentinel-1 GRD collection.
-
-    COPERNICUS/S1_GRD is a heterogeneous collection — scenes vary in polarization,
-    instrument mode, resolution, and orbit pass. This filters to a single consistent
-    set (requested polarizations present, one instrument mode, one orbit pass) before
-    selecting the backscatter bands, because mixing them produces band-presence errors
-    and nonsensical composites. ASCENDING and DESCENDING passes have different look
-    geometry and must never be mixed in a time series, so a single ``orbit_pass`` is
-    pinned by default.
-
-    No spectral indices are added (SAR backscatter is not reflectance). Backscatter is
-    in dB; average in linear power space (or use COPERNICUS/S1_GRD_FLOAT) rather than
-    averaging dB directly.
+    """Build a filtered COPERNICUS/S1_GRD backscatter collection.
+    Keep a single orbit pass for consistent look geometry across a time series.
+    For averages, convert dB to linear power or use COPERNICUS/S1_GRD_FLOAT.
 
     Args:
-        aoi: Area of interest as ee.Geometry.
-        start_date: Collection start date as ee.Date.
-        end_date: Collection end date as ee.Date.
-        polarizations: Polarization bands that must be present and are selected (default ['VV', 'VH']).
-        instrument_mode: Instrument mode to keep — 'IW', 'EW', or 'SM' (default 'IW').
-        orbit_pass: Orbit pass to keep — 'ASCENDING' or 'DESCENDING'; pass None to disable the filter (advanced use only, since mixing passes corrupts a time series). Default 'DESCENDING'.
-        apply_edge_masking: If True, mask low-backscatter scene edges (default True).
-        apply_speckle_filtering: If True, apply a focal-median speckle filter (default True).
+        aoi: Region used to filter scene footprints.
+        start_date: Inclusive acquisition start.
+        end_date: Exclusive acquisition end.
+        polarizations: Bands each scene must carry and that the result retains; default ['VV', 'VH'].
+        instrument_mode: Mode to keep, 'IW' (default), 'EW' or 'SM'.
+        orbit_pass: 'ASCENDING' or 'DESCENDING' (default); None disables orbit filtering.
+        apply_edge_masking: True (default) masks low-backscatter scene edges.
+        apply_speckle_filtering: True (default) applies a focal-median filter.
 
     Returns:
-        ee.ImageCollection of Sentinel-1 GRD images carrying only the requested polarization bands (dB), filtered to one mode and orbit pass, with edge masking and speckle filtering applied per the flags.
+        Requested backscatter bands in dB without spectral indices, with edge masking and speckle filtering per the flags.
     """
     pols = (
         list(polarizations)

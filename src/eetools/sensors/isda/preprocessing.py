@@ -15,19 +15,14 @@ def get_soil_texture(
     aoi: ee.Geometry | None = None,
     depth: Literal["0_20", "20_50"] = "0_20",
 ) -> ee.Image:
-    """Load iSDAsoil texture class, sand and clay content for one depth.
-
-    These are condition-independent edaphic predictors (unlike soil carbon). Sand and
-    clay are stored as integer % with no back-transform (checked against the catalog
-    2026-11-05); the texture class is the USDA texture class code.
+    """Load iSDAsoil texture class, sand and clay for one depth.
 
     Args:
-        aoi: Optional ee.Geometry to clip to.
-        depth: Depth interval, '0_20' (default) or '20_50' cm.
+        aoi: Boundary to clip to, or None for the full extent.
+        depth: Depth interval in centimetres, '0_20' (default) or '20_50'.
 
     Returns:
-        ee.Image with bands 'texture_class' (int), 'sand' and 'clay' (%), in the
-        native 30 m projection.
+        'texture_class' (USDA code), 'sand' and 'clay' (untransformed integer percentages), in the native 30 m projection.
 
     Raises:
         ValueError: If depth is not '0_20' or '20_50'.
@@ -46,18 +41,13 @@ def get_soil_texture(
 
 
 def get_soil_carbon(aoi: ee.Geometry | None = None) -> ee.Image:
-    """Load the iSDA Africa topsoil (0-20cm) total soil carbon layer, optionally
-    clipped to an AOI.
-
-    The source asset is a single static ee.Image (Africa-only, 30m nominal
-    resolution); this selects the topsoil mean band and renames it for downstream
-    use.
+    """Load mean total soil carbon for iSDA Africa topsoil (0–20 cm).
 
     Args:
-        aoi: Optional area of interest as ee.Geometry; if provided, the image is clipped to it.
+        aoi: Boundary to clip to, or None for the full African extent.
 
     Returns:
-        ee.Image with a single 'soil_carbon' band, clipped to aoi when provided.
+        A static 'soil_carbon' band at 30 m nominal resolution.
     """
     carbon = ee.Image(ISDA_CARBON_COLLECTION).select(
         [ISDA_CARBON_TOPSOIL_BAND], ["soil_carbon"]

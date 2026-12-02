@@ -1,13 +1,5 @@
-"""VECEA potential natural vegetation of eastern Africa (national vegetation class).
-
-The layer is an uploaded asset (see ``constants.VECEA_ASSET_ID``). LICENCE: the Zenodo
-deposit (10.5281/zenodo.11125645) says CC BY 4.0, but the bundled 2015 terms forbid
-redistribution and commercial use without permission, so the default asset is private.
-To use it under another project, rebuild it (``constants.VECEA_REPRODUCE_STEPS``):
-download ``pnv_vecea_v2_0_<Country>_raster.zip`` from Zenodo, upload
-``pnv_vecea_v2_0_<Country>.tif`` as an image asset with pyramiding policy MODE, then set
-``EETOOLS_VECEA_ASSET`` or pass ``asset_id=`` / ``asset_overrides={"vecea": ...}``.
-Cite van Breugel et al. (2015) and the Zenodo DOI.
+"""Load eastern Africa's VECEA national vegetation classes. Cite van Breugel et al. (2015) and Zenodo 10.5281/zenodo.11125645.
+Bundled terms require permission for redistribution or commercial use. Rebuild the private asset via VECEA_REPRODUCE_STEPS and select it with EETOOLS_VECEA_ASSET, asset_id or asset_overrides={"vecea": ...}.
 """
 
 import ee

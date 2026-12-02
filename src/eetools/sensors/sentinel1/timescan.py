@@ -52,26 +52,16 @@ def add_polarization_ratios(image: ee.Image) -> ee.Image:
 
 
 def build_s1_timescan(collection: ee.ImageCollection) -> ee.Image:
-    """Summarize a Sentinel-1 VV+VH collection into a single multi-temporal timescan image.
-
-    Each image gets VV/VH ratio bands (see :func:`add_polarization_ratios`), then
-    VV, VH, VVVH_ratio, and VVVH_ND_ratio are each reduced over time with min, max,
-    mean, stdDev (population), and median. Five comparison bands follow:
-    ``VV_median_VH_median_nat`` (VV_median - VH_median, dB),
-    ``VV_median_VH_median_db`` (VV_median / VH_median, dB), ``VV_CV`` / ``VH_CV``
-    (stdDev / mean in linear power), and ``NDCV`` ((VV_CV - VH_CV) / (VV_CV + VH_CV)).
-    The band set and order match the GEE book A3.2 mangrove timescans.
-
-    Filter the collection to the window of interest first (or use
-    :func:`build_seasonal_s1_timescan`); statistics are computed in dB for the
-    backscatter bands, so pass edge-masked, speckle-filtered dB input such as the
-    output of ``get_s1_grd_collection``.
+    """Summarize Sentinel-1 VV and VH backscatter over time.
+    Reduce VV, VH (in dB), VVVH_ratio and VVVH_ND_ratio (see add_polarization_ratios) by min, max, mean, population stdDev and median.
+    Append VV_median_VH_median_nat (VV minus VH medians in dB), VV_median_VH_median_db (VV_median / VH_median, dB), VV_CV and VH_CV (stdDev/mean in linear power), and NDCV ((VV_CV - VH_CV) / (VV_CV + VH_CV)).
 
     Args:
-        collection: ee.ImageCollection of Sentinel-1 images with VV and VH backscatter bands in dB.
+        collection: Edge-masked, speckle-filtered VV and VH in dB from get_s1_grd_collection, filtered to
+            the desired time window; use build_seasonal_s1_timescan to select a season.
 
     Returns:
-        ee.Image with the 25 S1_TIMESCAN_BANDS, in that order. An empty collection yields the same bands, fully masked.
+        The 25 bands in S1_TIMESCAN_BANDS order; all bands are fully masked for an empty collection.
     """
     # Reducing an empty collection returns an image with no bands, which breaks the
     # band selections below. A fully masked VV/VH placeholder keeps the band structure;

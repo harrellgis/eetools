@@ -68,17 +68,14 @@ def validate_chirps_date_range(
 
 
 def process_chirps_image(image: ee.Image) -> ee.Image:
-    """Select the CHIRPS precipitation band and preserve temporal properties.
-
-    Works for both cadences: daily images carry ``day`` (mm/day), pentad images carry
-    ``pentad`` (mm per pentad). Sums over a year or more agree between cadences; daily
-    means do not.
+    """Select CHIRPS precipitation and preserve temporal properties.
+    Annual or longer sums agree between daily and pentad products, but daily means differ.
 
     Args:
-        image: Raw CHIRPS ee.Image with the precipitation band and time properties.
+        image: Raw CHIRPS image with precipitation and temporal properties.
 
     Returns:
-        ee.Image containing only the precipitation band (mm/day for daily images, mm per pentad for pentad images), with system:time_start, year, month, day and pentad properties preserved where present.
+        'precipitation' (mm/day or mm/pentad) with system:time_start, year, month, day and pentad preserved where present.
     """
     source = ee.Image(image)
     image = source.select([CHIRPS_PRECIP_BAND])
@@ -95,25 +92,23 @@ def get_chirps_collection(
     version: Literal["v2", "v3_rnl", "v3_sat"] | None = None,
 ) -> ee.ImageCollection:
     """Build a CHIRPS precipitation collection for the AOI and date range.
-
-    ``cadence="daily"`` (default) uses the Daily Reanalysis (mm/day);
-    ``cadence="pentad"`` uses the pentad collection (mm per pentad, 72 per year).
-    Annual or multi-year totals agree between the two to < 0.0001 mm, so request
-    ``"pentad"`` for whole-year sums (~5x fewer image reads) and ``"daily"`` for short
-    windows (pentad edges can shift a window by up to 5 days).
+    Use pentads for annual or longer sums (<0.0001 mm difference and ~5× fewer reads).
+    Use daily data for short windows, since pentad edges can shift a window by up to five days.
 
     Args:
-        aoi: Area of interest as ee.Geometry.
-        start_date: Collection start date as a string (e.g. '2020-01-01') or ee.Date.
-        end_date: Collection end date as a string or ee.Date.
-        cadence: 'daily' (UCSB-CHC/CHIRPS/V3/DAILY_RNL, default) or 'pentad' (UCSB-CHC/CHIRPS/V3/PENTAD).
-        version: Daily product version (``CHIRPS_DAILY_VERSIONS``): 'v2' (UCSB-CHG/CHIRPS/DAILY), 'v3_rnl' (the default daily product) or 'v3_sat' (UCSB-CHC/CHIRPS/V3/DAILY_SAT). None (default) keeps the cadence default; daily cadence only.
+        aoi: Area used to filter the collection.
+        start_date: Inclusive start date (YYYY-MM-DD for string dates).
+        end_date: Exclusive end date (YYYY-MM-DD for string dates).
+        cadence: 'daily' (default, UCSB-CHC/CHIRPS/V3/DAILY_RNL) or
+            'pentad' (UCSB-CHC/CHIRPS/V3/PENTAD, 72 per year).
+        version: Daily only. 'v2' (UCSB-CHG/CHIRPS/DAILY), 'v3_rnl' (default) or 'v3_sat'
+            (UCSB-CHC/CHIRPS/V3/DAILY_SAT). None uses the cadence default.
 
     Returns:
-        ee.ImageCollection of precipitation images (band 'precipitation').
+        Images with a 'precipitation' band in mm/day or mm/pentad.
 
     Raises:
-        ValueError: If cadence or version is unknown, a version is given with cadence='pentad', or the date range falls outside the available data.
+        ValueError: If cadence or version is unknown, version is supplied for pentads, or the range exceeds available data.
     """
     collection_id = _chirps_collection_id(cadence, version)
     start = ee.Date(start_date)
@@ -250,28 +245,23 @@ def export_total_rainfall_table(
     scale: int = CHIRPS_NATIVE_SCALE_M,
     file_prefix: str | None = None,
 ) -> ee.FeatureCollection:
-    """Compute total CHIRPS rainfall per period over an AOI and export it as a CSV table.
-
-    Runs the full workflow end to end: build the daily CHIRPS collection for the window,
-    sum daily precipitation into monthly or annual totals (one image per period), reduce
-    each period's total over the AOI (default: spatial mean depth in mm), and start a
-    Google Drive table-export task with the resulting long-format timeseries.
+    """Sum daily CHIRPS rainfall by period and start a long-format CSV export to Drive.
 
     Args:
-        start_date: Window start as a string (e.g. '2020-01-01') or ee.Date.
-        end_date: Window end (exclusive) as a string or ee.Date.
-        aoi: Area of interest as ee.Geometry; bounds both the collection and the reduction.
-        temporal_scale: Aggregation period; either 'monthly' or 'annual'.
-        export_folder: Google Drive folder name to write the CSV into.
-        reducer: Spatial ee.Reducer applied per period over the AOI; defaults to ee.Reducer.mean() (AOI-mean rainfall depth in mm).
-        scale: Pixel scale in metres for the reduction (default 5566, CHIRPS native resolution).
-        file_prefix: Filename prefix (without extension) and task description; defaults to 'chirps_{temporal_scale}_total_rainfall'.
+        start_date: Inclusive start of the window (YYYY-MM-DD for string dates).
+        end_date: Exclusive end of the window (YYYY-MM-DD for string dates).
+        aoi: Boundary for filtering the collection and reducing rainfall.
+        temporal_scale: Aggregation period, 'monthly' or 'annual'.
+        export_folder: Google Drive folder for the CSV.
+        reducer: Spatial reduction for each period (defaults to mean rainfall depth over the AOI in mm).
+        scale: Reduction pixel size in metres (default 5566, CHIRPS native resolution).
+        file_prefix: Filename stem and task description, default 'chirps_{temporal_scale}_total_rainfall'.
 
     Returns:
-        ee.FeatureCollection of the per-period rainfall timeseries (one feature per period, carrying date/year/month metadata and the per-band reduction result). A batch table-export task to Drive is started as a side effect.
+        One feature per period with date/year/month metadata and the per-band reduction result.
 
     Raises:
-        ValueError: If temporal_scale is not 'monthly' or 'annual', or if the date range falls outside the available CHIRPS data extent over the AOI.
+        ValueError: If temporal_scale is invalid or the date range falls outside available CHIRPS data over the AOI.
     """
     valid_scales = {"monthly", "annual"}
     if temporal_scale not in valid_scales:
@@ -369,36 +359,29 @@ def export_daily_rainfall_table(
     skip_existing: bool = True,
     start: bool = True,
 ) -> list[ee.batch.Task | None]:
-    """Export daily CHIRPS region means as CSV tables, one per version and year.
-
-    Each daily image of each version is reduced over every region
-    (``reduceRegions`` mean at ``scale``) into rows with columns ``date``
-    (YYYY-MM-DD), ``region_id`` (the ``id_property`` value), ``ppt_mm`` (mm/day; empty
-    where a region has no data) and ``chirps_version``. Versions are never mixed: each
-    table holds one version, named ``chirps_<version>_daily_<year>``. With
-    ``dest="gcs"`` it is written to ``gs://<bucket>/<prefix>/<name>.csv``; with
-    ``dest="drive"`` to the Drive folder ``prefix``. The date range is checked once
-    per version against that collection's extent over the regions.
+    """Export daily CHIRPS region means as CSV tables by version and calendar year.
+    Tables are named chirps_<version>_daily_<year> and contain date (YYYY-MM-DD), region_id,
+    ppt_mm (mm/day, blank when missing) and chirps_version. The range is checked once per version over the regions.
 
     Args:
-        regions: Polygons to reduce over (e.g. a regional bbox plus each site).
-        start_date: First date (inclusive), 'YYYY-MM-DD'.
-        end_date: Last date (exclusive), 'YYYY-MM-DD'.
-        id_property: Region property written as ``region_id``.
-        versions: Keys of ``CHIRPS_DAILY_VERSIONS`` (default v2 and v3_sat side by side).
-        scale: Reduction scale in metres (default CHIRPS native 5566 m).
+        regions: Polygons over which to calculate daily means.
+        start_date: First date (inclusive), YYYY-MM-DD.
+        end_date: End date (exclusive), YYYY-MM-DD.
+        id_property: Region property written to 'region_id'.
+        versions: CHIRPS_DAILY_VERSIONS keys (default 'v2' and 'v3_sat').
+        scale: Reduction scale in metres (default 5566, CHIRPS native resolution).
         dest: 'drive' or 'gcs'.
-        bucket: Destination bucket (required for 'gcs'; no ``gs://``).
-        prefix: GCS object prefix, or the Drive folder name.
-        chunk: Task chunking; only 'year' (one task per version x calendar year).
-        skip_existing: GCS only: skip a table whose CSV already exists (needs ``eetools[gcs]``).
-        start: Start the tasks (default True); False returns them unstarted.
+        bucket: Bucket name for 'gcs' (required, without gs://).
+        prefix: Drive folder name or GCS object prefix (gs://<bucket>/<prefix>/<name>.csv).
+        chunk: 'year' only, one task per version and calendar year.
+        skip_existing: Skip existing GCS CSVs (requires eetools[gcs]).
+        start: Start tasks by default. False returns them unstarted.
 
     Returns:
-        list[ee.batch.Task | None]. One entry per version x year, versions in the given order; None for a skipped GCS table.
+        One task per version and year, in the given version order, with None for each skipped GCS table.
 
     Raises:
-        ValueError: For an unknown version, dest or chunk, a missing bucket with 'gcs', end_date <= start_date, or a date range outside a version's data.
+        ValueError: For an unknown version, dest or chunk, a missing GCS bucket, end_date <= start_date, or dates outside a version's data.
     """
     if chunk != "year":
         raise ValueError(f"chunk must be 'year', got {chunk!r}.")

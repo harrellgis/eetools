@@ -66,19 +66,14 @@ def get_terraclimate_collection(
 
 
 def terraclimate_climatology_from_mean(mean_monthly_raw: ee.Image) -> ee.Image:
-    """Derive the climatology bands from a mean of raw (unscaled) monthly images.
-
-    Annual totals are the mean monthly value x 12, so aridity
-    ``(P - PET) / PET`` is the same whether computed on monthly means or annual sums.
-    Scaling is applied here, per band (``pr`` unscaled).
+    """Derive TerraClimate climatology bands from raw monthly means.
+    Apply per-band scaling except to 'pr', and annualize monthly 'def' by multiplying by 12.
 
     Args:
-        mean_monthly_raw: ee.Image holding the temporal mean of raw TerraClimate bands
-            pr, pet, def, tmmn and tmmx.
+        mean_monthly_raw: Temporal mean of raw 'pr', 'pet', 'def', 'tmmn' and 'tmmx'.
 
     Returns:
-        ee.Image with bands 'cwd' (mean annual climatic water deficit, mm/yr),
-        'aridity' ((P - PET) / PET, unitless), 'tmin' and 'tmax' (degC).
+        'cwd' (mean annual climatic water deficit, mm/yr), 'aridity' ((P − PET) / PET, unitless), 'tmin' and 'tmax' (°C).
     """
     scaled = scale_terraclimate_image(mean_monthly_raw)
     pr = scaled.select("pr")

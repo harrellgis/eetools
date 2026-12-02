@@ -1,7 +1,5 @@
-"""SoilGrids 2.0 WRB most-probable reference soil group (substrate gate).
-
-Uploaded asset (``constants.SOILGRIDS_WRB_ASSET_ID``), clipped from ISRIC's
-``wrb/MostProbable.vrt`` without resampling. CC BY 4.0: cite Poggio et al. (2021), ISRIC.
+"""Load SoilGrids 2.0 WRB most-probable soil groups for substrate screening. CC BY 4.0. Cite Poggio et al. (2021), ISRIC.
+SOILGRIDS_WRB_ASSET_ID is the uploaded clip of ISRIC's wrb/MostProbable.vrt at native resolution.
 """
 
 import ee

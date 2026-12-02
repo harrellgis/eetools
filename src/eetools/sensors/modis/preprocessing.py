@@ -570,29 +570,22 @@ def get_mcd12q2(
     end_year: int,
     bands: Sequence[str] | None = None,
 ) -> ee.ImageCollection:
-    """MODIS MCD12Q2 land-surface phenology (500 m), one image per product year.
-
-    Date bands (``Greenup_1`` ... ``Dormancy_2``, see ``MODIS_MCD12Q2_DATE_BANDS``)
-    are converted from days since 1970-01-01 to **day-of-year of the product year**
-    (1 January = 1). Values <= 0 or > 365/366 are kept: they are real cycle dates in
-    the previous or next calendar year. ``NumCycles`` counts every cycle found (it
-    can exceed 2) but only the first two are reported; cycle-2 bands are masked
-    where only one cycle was found, and every band is masked where no cycle was
-    detected (common for urban and some savanna pixels). EVI bands, if
-    requested, get their catalog scale factors. Meant for an SOS cross-check, not
-    as the primary SOS.
+    """Load annual MODIS MCD12Q2 land-surface phenology at 500 m for start-of-season cross-checks.
+    NumCycles counts all detected cycles and can exceed two; only the first two are reported.
+    Mask cycle-2 bands where only one cycle was found, and all bands where no cycle was detected (common in urban areas and some savannas).
 
     Args:
-        aoi: Area of interest as ee.Geometry (bounds and date validation).
-        start_year: First product year (inclusive).
-        end_year: Last product year (inclusive).
-        bands: Bands to return (default ``MODIS_MCD12Q2_DEFAULT_BANDS``: NumCycles, the 14 date bands, QA_Overall_1/2).
+        aoi: Region used for bounds filtering and year-range validation.
+        start_year: First product year, inclusive.
+        end_year: Last product year, inclusive.
+        bands: Default MODIS_MCD12Q2_DEFAULT_BANDS selects NumCycles, 14 dates and QA_Overall_1/2;
+            dates (Greenup_1 through Dormancy_2, see MODIS_MCD12Q2_DATE_BANDS) convert from days since 1970-01-01; EVI bands use catalog scales.
 
     Returns:
-        ee.ImageCollection with one image per year, each with ``year`` and ``system:time_start`` (1 January) set; date bands int16 day-of-year.
+        One image per year with year and system:time_start (January 1); int16 dates are product-year day-of-year (January 1 = 1), retaining values <= 0 or > 365/366 for adjacent years.
 
     Raises:
-        ValueError: If end_year < start_year, bands is empty, or the years fall outside the MCD12Q2 record.
+        ValueError: If end_year < start_year, bands is empty, or the requested years are outside the record.
     """
     band_list = list(MODIS_MCD12Q2_DEFAULT_BANDS if bands is None else bands)
     if not band_list:

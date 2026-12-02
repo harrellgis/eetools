@@ -1,30 +1,6 @@
-"""Image texture: GLCM (Haralick) and first-order neighbourhood statistics.
-
-Texture is a sensor-agnostic band operation, like the spectral indices in
-:mod:`eetools.sensors.indices`: apply it to the output of any ``get_<sensor>_collection``
-(ideally a same-season composite of a vegetation index such as EVI). It wraps
-``ee.Image.glcmTexture`` and ``reduceNeighborhood`` to remove GEE's failure modes:
-
-* ``glcmTexture`` only accepts integer input (float input raises). Bands are quantized
-  against a FIXED value range (``TEXTURE_VALUE_RANGES``) so texture stays comparable
-  across sites and dates; a per-image stretch would not be.
-* ``maxcorr`` is emitted but never computed, and ``inertia`` duplicates ``contrast``;
-  both are rejected at validation time.
-* ``size`` is a radius, not a width. :func:`glcm_radius` converts a ground window width.
-* The neighbourhood always runs on the *request* grid, so a pixel radius covers a
-  different ground extent at each export scale or map zoom. Pinning the input
-  (``reproject``/``setDefaultProjection``) does not fix this; only reprojecting the
-  texture output does, which :func:`calc_texture` offers via ``pin_scale=True``.
-
-Masked input pixels are excluded from the GLCM (they are not read as gray level 0 and do
-not mask the window), but texture within ``radius`` px of a mask edge is computed from
-fewer pixel pairs and is biased relative to interior pixels.
-
-Output bands are named ``<band>_<metric>_r<radius>`` for every call, so each exported
-band records its window.
-
-References: Silveira et al. 2026, *Satellite image texture for habitat and biodiversity
-assessments*; Haralick et al. 1973; Hall-Beyer 2017 (quantization).
+"""Compute sensor-agnostic GLCM (Haralick) and first-order neighbourhood texture.
+Apply to sensor composites with calc_texture; bands use the <band>_<metric>_r<radius> naming scheme.
+References: Silveira et al. (2026), Haralick et al. (1973), and Hall-Beyer (2017).
 """
 
 from collections.abc import Sequence
@@ -51,22 +27,18 @@ ValueRange = tuple[float, float]
 # Pure-Python helpers (no Earth Engine session required)                       #
 # --------------------------------------------------------------------------- #
 def glcm_radius(window_m: float, scale_m: float) -> int:
-    """Convert a ground window width to a GEE neighbourhood radius in pixels.
-
-    ``glcmTexture(size=r)`` uses a ``(2r + 1) x (2r + 1)`` window, so the radius is
-    ``round((window_m / scale_m - 1) / 2)``. The same ``window_m`` gives extent-matched
-    windows across sensors, e.g. 750 m -> r=37 at 10 m, r=12 at 30 m, r=1 at 250 m.
+    """Convert a ground window width to a neighbourhood radius in pixels.
+    The window is (2r + 1) pixels wide, so r = round((window_m / scale_m - 1) / 2).
 
     Args:
-        window_m: Window width on the ground, in metres.
-        scale_m: Pixel size the texture will be computed (and exported) at, in metres.
+        window_m: Ground window width in metres.
+        scale_m: Texture computation and export pixel size in metres.
 
     Returns:
-        int radius in pixels, in ``[1, TEXTURE_MAX_RADIUS]``.
+        Radius in pixels in [1, TEXTURE_MAX_RADIUS].
 
     Raises:
-        ValueError: If either argument is not positive, or the radius falls outside
-            ``[1, TEXTURE_MAX_RADIUS]``.
+        ValueError: If either argument is nonpositive or the resulting radius is outside the allowed range.
     """
     if window_m <= 0 or scale_m <= 0:
         raise ValueError(
@@ -202,27 +174,21 @@ def quantize_band(
     value_range: ValueRange | None = None,
     levels: int = TEXTURE_QUANT_LEVELS,
 ) -> ee.Image:
-    """Quantize one band to integer gray levels against a FIXED value range.
-
-    The band is clamped to ``value_range``, stretched to ``[0, levels - 1]`` and cast to
-    ``uint8``. The range must be the same for every site and date being compared;
-    a per-image stretch makes texture incomparable. Derive a custom range once over the
-    whole study domain (e.g. ``eetools.utils.get_collection_min_max``).
+    """Quantize one band to integer gray levels against a fixed range.
+    Clamp to value_range, then stretch to [0, levels - 1].
 
     Args:
-        image: ee.Image containing ``band``.
-        band: Name of the band to quantize; the output keeps this name.
-        value_range: ``(lo, hi)`` stretch range. Defaults to
-            ``TEXTURE_VALUE_RANGES[band]``.
-        levels: Number of gray levels, in
-            ``[TEXTURE_MIN_QUANT_LEVELS, TEXTURE_MAX_QUANT_LEVELS]`` (default 256).
+        image: Source containing the band to quantize.
+        band: Source and output band name.
+        value_range: Fixed (lo, hi) bounds shared across sites and dates; None uses TEXTURE_VALUE_RANGES[band].
+            Use eetools.utils.get_collection_min_max over the study domain to derive custom bounds.
+        levels: Gray level count in [TEXTURE_MIN_QUANT_LEVELS, TEXTURE_MAX_QUANT_LEVELS], default 256.
 
     Returns:
-        ee.Image with a single ``uint8`` band named ``band``.
+        One uint8 band with the original name.
 
     Raises:
-        ValueError: If ``levels`` is out of bounds, the band has no default range and
-            none is given, or ``lo >= hi``.
+        ValueError: If levels is out of bounds, no range is available, or lo >= hi.
     """
     _validate_levels(levels)
     lo, hi = _resolve_value_range(band, {band: value_range} if value_range else None)
@@ -246,29 +212,20 @@ def calc_glcm_texture(
     levels: int = TEXTURE_QUANT_LEVELS,
     prequantized: bool = False,
 ) -> ee.Image:
-    """Compute GLCM (Haralick) texture metrics for one or more bands.
-
-    Each band is quantized with :func:`quantize_band` (unless ``prequantized``), then
-    ``glcmTexture(size=radius, average=True)`` is run (4 directions, distance 1,
-    averaged) and only the requested metrics are kept.
-
-    Masked input pixels are excluded from the GLCM; texture within ``radius`` px of a
-    mask edge is computed from fewer pairs and is biased relative to interior pixels.
-    The radius is in pixels of the *requested* scale; see :func:`calc_texture`.
+    """Compute GLCM (Haralick) texture by averaging four directions at distance one pixel.
+    Masked pixels are excluded from pair counts, so values within radius pixels of a mask edge are biased.
 
     Args:
-        image: ee.Image containing ``bands``.
-        bands: Band name or names to texture.
-        radius: Neighbourhood radius in pixels (window = ``2 * radius + 1``).
-        metrics: GLCM metric suffixes (default ``("idm", "ent")``).
-        value_ranges: Per-band ``(lo, hi)`` quantization overrides.
-        levels: Number of gray levels (default 256).
-        prequantized: If True, use the bands as-is; they must already be integer
-            (``glcmTexture`` raises on float input).
+        image: Source containing the bands to texture.
+        bands: Source band names.
+        radius: Radius in pixels at the requested scale (window width 2 * radius + 1); see calc_texture.
+        metrics: GLCM suffixes, default ('idm', 'ent'); 'maxcorr' and 'inertia' are rejected.
+        value_ranges: Per-band (lo, hi) overrides for quantize_band.
+        levels: Gray level count for quantize_band, default 256.
+        prequantized: True skips quantize_band and requires integer input; glcmTexture raises on floats.
 
     Returns:
-        ee.Image of texture bands only, named ``<band>_<metric>_r<radius>``, with the
-        input image's properties (including ``system:time_start``).
+        Texture-only <band>_<metric>_r<radius> bands with input properties, including system:time_start.
 
     Raises:
         ValueError: On invalid metrics, radius, levels or value ranges.
@@ -303,28 +260,21 @@ def calc_first_order_texture(
     value_ranges: dict[str, ValueRange] | None = None,
     levels: int = TEXTURE_QUANT_LEVELS,
 ) -> ee.Image:
-    """Compute first-order (histogram) texture statistics in a square neighbourhood.
-
-    ``mean`` and ``sd`` are computed on the **unquantized** band with a combined
-    ``reduceNeighborhood``; ``ent1`` (first-order entropy) runs ``ee.Image.entropy`` on
-    the **quantized** band, which also needs integer input. Variance is omitted because
-    it is redundant with ``sd``.
+    """Compute first-order texture statistics in a square neighbourhood.
 
     Args:
-        image: ee.Image containing ``bands``.
-        bands: Band name or names to texture.
-        radius: Neighbourhood radius in pixels (window = ``2 * radius + 1``).
-        stats: Statistics from ``("mean", "sd", "ent1")`` (default ``("mean", "sd")``).
-        value_ranges: Per-band ``(lo, hi)`` quantization overrides; only used by
-            ``ent1``.
-        levels: Number of gray levels for ``ent1`` (default 256).
+        image: Source containing the bands to texture.
+        bands: Source band names.
+        radius: Radius in pixels (window width 2 * radius + 1).
+        stats: 'mean' and 'sd' use raw values and are the defaults; 'ent1' computes entropy from quantized integers.
+        value_ranges: Per-band (lo, hi) quantization overrides for 'ent1'.
+        levels: Gray level count for 'ent1', default 256.
 
     Returns:
-        ee.Image of texture bands only, named ``<band>_<stat>_r<radius>``, with the input
-        image's properties (including ``system:time_start``).
+        Texture-only <band>_<stat>_r<radius> bands with input properties, including system:time_start.
 
     Raises:
-        ValueError: On invalid stats, radius, levels or (for ``ent1``) value ranges.
+        ValueError: On invalid stats, radius, levels or (for 'ent1') value ranges.
     """
     stats = validate_first_order_stats(stats)
     if not stats:
@@ -365,62 +315,30 @@ def calc_texture(
     crs: str | None = None,
 ) -> ee.Image:
     """Compute GLCM and first-order texture at one or more ground window sizes.
-
-    The main texture entry point. Recipe, in order:
-
-    1. Convert each ``window_m`` to a pixel radius at ``scale_m`` (:func:`glcm_radius`).
-    2. Apply ``mask`` (roads, built-up, water) **before** texturing. Masked pixels are
-       excluded from the GLCM, but texture within ``radius`` px of a mask edge is
-       computed from fewer pairs and is biased. To drop those pixels, apply
-       ``mask.focalMin(radius, "square", "pixels")`` to the result.
-    3. Compute GLCM and first-order bands per radius. The input is NOT reprojected:
-       pinning the input does not fix the window extent and only adds cost.
-    4. If ``pin_scale``, reproject the texture **output** to ``crs`` at ``scale_m``.
-
-    The radius is in pixels of the **requested** scale. An unpinned result is correct
-    when exported or sampled at ``scale_m`` (the common case, no pinning needed). For
-    map display or ``reduceRegion``/sampling at any other scale, set ``pin_scale=True``
-    (about 55% more EECU on a 10 m export, where it changes nothing).
-
-    ``window_m`` has no default; choose it from the ecological scale:
-
-    ===============================================  =========================
-    Purpose                                          Window
-    ===============================================  =========================
-    Within-habitat heterogeneity                     3x3 to 7x7 px
-    Between-class heterogeneity, homogeneous grass   > 15x15 px
-    Wildlife                                         territory / home range
-    ===============================================  =========================
-
-    Prefer a vegetation index (EVI; NDVI where haze is common) on a same-season
-    composite; texture of a single reflectance band is not a vegetation-heterogeneity
-    proxy. Buffer the AOI by at least the window half-width, texture, then clip.
+    For vegetation heterogeneity texture a same-season index composite (EVI, or NDVI in haze), not a single reflectance band.
+    Buffer the AOI by at least the window half-width, compute texture, then clip.
 
     Args:
-        image: ee.Image containing ``bands`` (typically a composite).
-        bands: Band name or names to texture.
-        window_m: Window width(s) in metres; a list gives multi-scale texture with one
-            set of bands per window.
-        scale_m: Pixel size in metres the texture is defined at (and should be exported at).
-        glcm_metrics: GLCM metric suffixes (default ``("idm", "ent")``); may be empty.
-        first_order: First-order stats from ``("mean", "sd", "ent1")`` (default none).
-        mask: Optional ee.Image mask applied to the input before texturing.
-        value_ranges: Per-band ``(lo, hi)`` quantization overrides.
-        levels: Number of gray levels (default 256).
-        pin_scale: If True, reproject the texture output to ``crs`` at ``scale_m`` so the
-            window keeps its ground extent at any request scale (default False).
-        crs: CRS for ``pin_scale``. Defaults to the first band's CRS; pass it explicitly
-            for composites, whose default projection is EPSG:4326.
+        image: Source containing the bands to texture; its projection is left unchanged.
+        bands: Source band names.
+        window_m: Required ground widths in metres; each gives bands at its glcm_radius for scale_m.
+            Typical windows: 3–7 px within habitats, >15 px across classes or homogeneous grass, or wildlife home-range width.
+        scale_m: Pixel size in metres used to size the window; export or sample at this scale when unpinned.
+        glcm_metrics: GLCM suffixes, default ('idm', 'ent'); pass an empty selection to skip GLCM.
+        first_order: Statistics from ('mean', 'sd', 'ent1'); None requests no first-order bands.
+        mask: Applied before texture (e.g. roads, built-up, water); fewer GLCM pairs bias values near mask edges.
+            Apply mask.focalMin(radius, "square", "pixels") to the result to remove those edge pixels.
+        value_ranges: Per-band (lo, hi) quantization overrides.
+        levels: Gray level count, default 256.
+        pin_scale: True reprojects only the output to crs at scale_m, preserving ground extent for display
+            and for reduceRegion or sampling at other scales (about 55% more EECU at 10 m); False uses the request grid.
+        crs: Output CRS when pinning; None uses the first band's CRS. Specify for composites (default EPSG:4326).
 
     Returns:
-        ee.Image of texture bands only, named ``<band>_<metric>_r<radius>`` (GLCM then
-        first-order, per window), with the input image's properties plus
-        ``texture_window_m``, ``texture_radius_px``, ``texture_scale_m``,
-        ``texture_levels``, ``texture_value_ranges`` and ``texture_pinned``.
+        Texture-only <band>_<metric>_r<radius> bands (GLCM then first-order per window) with input properties plus texture_window_m, texture_radius_px, texture_scale_m, texture_levels, texture_value_ranges and texture_pinned.
 
     Raises:
-        ValueError: If nothing is requested, two windows map to the same radius, or any
-            window, metric, stat, level or value range is invalid.
+        ValueError: If no metrics or stats are requested, windows share a radius, or any window, metric, stat, level or range is invalid.
     """
     band_list = _as_list(bands)
     windows = [float(window_m)] if isinstance(window_m, int | float) else list(window_m)
@@ -476,24 +394,17 @@ def calc_texture(
 def add_texture_to_collection(
     collection: ee.ImageCollection, **calc_texture_kwargs
 ) -> ee.ImageCollection:
-    """Append :func:`calc_texture` bands to every image of a composite collection.
-
-    Meant for per-period composites (e.g. from
-    ``eetools.compositing.build_period_composites``), NOT scene-level collections:
-    texture belongs on a peak-greenness or same-season composite, never on every scene.
+    """Append calc_texture bands to every image of a composite collection, never a scene-level collection.
 
     Args:
-        collection: ee.ImageCollection of composites.
-        **calc_texture_kwargs: Keyword arguments forwarded to :func:`calc_texture`
-            (``bands``, ``window_m``, ``scale_m`` are required).
+        collection: Per-period composites from build_period_composites, such as peak-greenness or same-season composites.
+        **calc_texture_kwargs: Forwarded to calc_texture; bands, window_m and scale_m are required.
 
     Returns:
-        ee.ImageCollection with texture bands added to each image; image properties
-        (including ``system:time_start``) are preserved.
+        Composites with texture bands appended and image properties preserved, including system:time_start.
 
     Raises:
-        ValueError: Propagated from :func:`calc_texture` argument validation. ``map``
-            traces the function client-side, so this is raised at call time.
+        ValueError: At call time if calc_texture argument validation fails during client-side map tracing.
     """
 
     def _add(img: ee.Image) -> ee.Image:

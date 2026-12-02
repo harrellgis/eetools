@@ -56,21 +56,17 @@ def get_coast_distance(
     scale_m: float = COAST_DISTANCE_SCALE_M,
     max_distance_m: float = COAST_DISTANCE_MAX_M,
 ) -> ee.Image:
-    """Distance to the ocean (metres), computed on a coarse grid.
-
-    The ocean mask is resampled to ``scale_m`` (from its pyramid) and a
-    Euclidean distance is computed up to ``max_distance_m``; beyond it the value is
-    ``max_distance_m``.
+    """Calculate Euclidean distance to the ocean on a coarse grid.
 
     Args:
-        region: Area the distances are needed for; the ocean mask is clipped to it
-            buffered by max_distance_m so the reprojection stays bounded.
-        crs: CRS string of the output grid (use the focal UTM zone).
-        scale_m: Output pixel size in metres (default 1000).
-        max_distance_m: Search radius in metres (default 50 km).
+        region: Required output area. The ocean mask is clipped to this area plus a
+            max_distance_m buffer to bound reprojection.
+        crs: Output grid CRS, typically the focal UTM zone.
+        scale_m: Pixel size in metres used to sample the ocean-mask pyramid (default 1000).
+        max_distance_m: Search radius and output cap in metres (default 50,000).
 
     Returns:
-        ee.Image with a single 'coast_dist' band (metres), reprojected to crs/scale_m.
+        'coast_dist' in metres, reprojected to crs at scale_m.
     """
     proj = ee.Projection(crs).atScale(scale_m)
     bounds = ee.Geometry(region).buffer(max_distance_m, 1000).bounds(1000)

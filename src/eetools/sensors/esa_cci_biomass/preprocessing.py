@@ -43,23 +43,18 @@ def _agb_year(aoi: ee.Geometry, year: int) -> ee.Image:
 def get_esa_cci_agb(
     aoi: ee.Geometry, years: Sequence[int] | None = None
 ) -> ee.ImageCollection:
-    """ESA CCI Biomass v6 above-ground biomass, one 100 m image per map year.
-
-    Bands ``AGB`` (above-ground woody biomass of living trees, Mg/ha, oven-dry) and
-    ``SD`` (its per-pixel standard deviation, Mg/ha). No-data was ingested as 0, so
-    those pixels are masked. Map years are 2007, 2010 and 2015-2022
-    (``ESA_CCI_AGB_YEARS``); v7 (2023-24) is not in EE. Years are checked locally,
-    with no EE request.
+    """Load ESA CCI Biomass v6 living-tree above-ground woody biomass and uncertainty.
+    Each map has 100 m pixels. Zero-valued no-data pixels are masked.
 
     Args:
-        aoi: Area of interest as ee.Geometry (filters the collection).
-        years: Map years to return (default: all of ``ESA_CCI_AGB_YEARS``).
+        aoi: Area used to filter the collection.
+        years: Map years (default all: 2007, 2010 and 2015–2022 in ESA_CCI_AGB_YEARS), validated locally.
 
     Returns:
-        ee.ImageCollection of float images with bands ``AGB`` and ``SD``, each with ``year`` (int) and ``system:time_start`` (1 January).
+        Float 'AGB' (oven-dry Mg/ha) and 'SD' (per-pixel Mg/ha), with integer 'year' and 'system:time_start' (1 January).
 
     Raises:
-        ValueError: If years is empty or names a year without a map.
+        ValueError: If years is empty or includes a year without a map.
     """
     year_list = _check_years(ESA_CCI_AGB_YEARS if years is None else years)
     return ee.ImageCollection([_agb_year(aoi, year) for year in year_list])
@@ -68,22 +63,17 @@ def get_esa_cci_agb(
 def get_esa_cci_agb_change(
     aoi: ee.Geometry, start_year: int, end_year: int
 ) -> ee.Image:
-    """AGB change between two map years, with the product's published uncertainty.
-
-    ``agb_change`` = AGB(end_year) - AGB(start_year) (Mg/ha, from the main maps).
-    ``agb_change_sd`` and ``agb_change_qf`` come from the ``ESA_CCI_AGB_DIFF``
-    collection (bands ``AGB_DIFF_SD`` and ``AGB_DIFF_QF``; see the CCI Biomass
-    product user guide for the flag codes). Only the published pairs
-    (``ESA_CCI_AGB_DIFF_PAIRS``: consecutive years 2015-2022, 2007-2010 and
-    2010-2020) are allowed, because other pairs have no uncertainty layer.
+    """Calculate above-ground biomass change and attach the published uncertainty.
+    Use only ESA_CCI_AGB_DIFF_PAIRS: consecutive years in 2015–2022, 2007–2010 and 2010–2020.
+    'agb_change' is later minus earlier main AGB map; its SD and QF come from ESA_CCI_AGB_DIFF (other pairs lack them).
 
     Args:
-        aoi: Area of interest as ee.Geometry (filters the collections).
-        start_year: Earlier map year.
+        aoi: Area used to filter both collections.
+        start_year: Earlier map year to subtract from the later map.
         end_year: Later map year.
 
     Returns:
-        ee.Image with float bands ``agb_change``, ``agb_change_sd`` and int ``agb_change_qf``, with ``start_year`` and ``end_year`` set.
+        Float 'agb_change' and 'agb_change_sd' (Mg/ha), int 'agb_change_qf' (codes in product guide), and 'start_year'/'end_year' properties.
 
     Raises:
         ValueError: If (start_year, end_year) is not a published change pair.

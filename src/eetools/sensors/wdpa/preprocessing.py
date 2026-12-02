@@ -12,23 +12,15 @@ def get_wdpa_collection(
     country: str | None = None,
     identifier: int | float | None = None,
 ) -> ee.FeatureCollection:
-    """Load the WDPA protected-area polygons, optionally filtered by country and/or PA id.
-
-    WDPA is a vector FeatureCollection (UNEP-WCMC / IUCN). When ``country`` is given it is
-    matched against the ISO3 country field; when ``identifier`` is given it is matched
-    against the site id (SITE_ID in the live asset — the value historically called
-    WDPAID). Both filters are applied when both are provided; if neither is given the full
-    global collection is returned (lazy — it is not materialized until used).
-
-    NOTE (license): WDPA is No-Commercial-Use without prior written UNEP-WCMC permission,
-    and attribution is mandatory — flag before any paid/commercial deliverable.
+    """Load WDPA protected-area polygons from UNEP-WCMC and IUCN.
+    Attribution is mandatory. Commercial use requires prior written UNEP-WCMC permission.
 
     Args:
-        country: ISO 3166-3 alpha-3 country code to filter on (e.g. 'BWA', 'KEN'); no country filter if None.
-        identifier: Site id (SITE_ID, the value historically called WDPAID) of a specific protected area to filter on; no id filter if None.
+        country: Alpha-3 country code (e.g. 'BWA', 'KEN') matched against ISO3, or None for any country.
+        identifier: Protected-area SITE_ID (historically WDPAID), or None for any site.
 
     Returns:
-        ee.FeatureCollection of WDPA polygons filtered by the provided criteria.
+        Lazy collection matching both supplied filters, or the full global collection when neither is supplied.
     """
     fc = ee.FeatureCollection(WDPA_POLYGONS_COLLECTION)
     if country is not None:
@@ -53,21 +45,14 @@ def get_wdpa_in_aoi(aoi: ee.Geometry) -> ee.FeatureCollection:
 def keep_polygon_geometries(
     collection: ee.FeatureCollection,
 ) -> ee.FeatureCollection:
-    """Coerce every feature to polygon-only geometry, dropping line/point parts.
-
-    WDPA features can carry GeometryCollection geometries that mix polygons with lines;
-    a Shapefile cannot hold multiple geometry types in one file, so coerce to the polygon
-    parts before a SHP export. Each feature's geometry is rebuilt from only its Polygon
-    components (Polygon/MultiPolygon features pass through unchanged), with the feature's
-    properties preserved. Use this when exporting WDPA as 'SHP' (the export wrappers do it
-    for you via ``polygons_only=True``); GeoJSON needs no coercion. WDPA polygon features
-    always have at least one polygon part; a feature with none would become empty.
+    """Keep only polygon parts of each WDPA feature.
+    Use for SHP exports (the wrappers offer polygons_only=True). GeoJSON accepts mixed geometries.
 
     Args:
-        collection: ee.FeatureCollection whose features may have mixed geometry types.
+        collection: Features that may contain mixed geometries, such as polygons and lines.
 
     Returns:
-        ee.FeatureCollection with polygon-only geometries (feature properties preserved).
+        Polygon parts with properties preserved. Polygon/MultiPolygon pass through, and features without polygon parts become empty.
     """
 
     def _to_polygons(feature: ee.Feature) -> ee.Feature:
@@ -96,21 +81,18 @@ def export_wdpa_in_aoi_to_drive(
     file_format: str = "GeoJSON",
     polygons_only: bool = False,
 ) -> ee.FeatureCollection:
-    """Load WDPA polygons within an AOI and export them to Google Drive as a vector file.
-
-    Convenience wrapper over get_wdpa_in_aoi + eetools.io.export_table_to_drive: it builds
-    the AOI-filtered protected-area collection, starts a Drive table-export task, and
-    returns the collection.
+    """Start a Google Drive vector export of WDPA polygons intersecting an AOI.
 
     Args:
-        aoi: Area of interest as ee.Geometry.
-        folder: Google Drive folder name to write the file into.
-        file_prefix: Filename prefix (without extension) and task description.
-        file_format: Vector output format, e.g. 'GeoJSON', 'SHP', 'CSV' (default 'GeoJSON' — WDPA features mix Polygon/MultiPolygon with GeometryCollection geometries that embed lines, which a single Shapefile cannot hold).
-        polygons_only: If True, coerce features to polygon-only geometry before export (required to export WDPA as a Shapefile; see keep_polygon_geometries). Default False.
+        aoi: Boundary used to filter protected areas.
+        folder: Drive folder for the export.
+        file_prefix: Filename stem and task description.
+        file_format: Vector format, e.g. 'GeoJSON' (default), 'SHP' or 'CSV'.
+        polygons_only: Coerce mixed geometries with keep_polygon_geometries() before export.
+            Set True for SHP. False by default.
 
     Returns:
-        ee.FeatureCollection of the AOI-filtered WDPA polygons (a batch export task to Drive is started as a side effect).
+        The AOI-filtered WDPA polygons submitted for export.
     """
     pas = get_wdpa_in_aoi(aoi)
     if polygons_only:
@@ -133,25 +115,22 @@ def export_wdpa_to_drive(
     file_format: str = "GeoJSON",
     polygons_only: bool = False,
 ) -> ee.FeatureCollection:
-    """Export WDPA protected areas for a country and/or specific PA id to Google Drive.
-
-    Convenience wrapper over get_wdpa_collection + eetools.io.export_table_to_drive. At
-    least one of ``country`` or ``identifier`` must be given — exporting the full global
-    WDPA (>200k features) is refused to avoid an accidental enormous export.
+    """Start a Google Drive export of WDPA protected areas by country or site ID.
 
     Args:
-        folder: Google Drive folder name to write the file into.
-        file_prefix: Filename prefix (without extension) and task description.
-        country: ISO 3166-3 alpha-3 country code to filter on (e.g. 'BWA').
-        identifier: Site id (SITE_ID, the value historically called WDPAID) of a specific protected area to filter on.
-        file_format: Vector output format, e.g. 'GeoJSON', 'SHP', 'CSV' (default 'GeoJSON' — WDPA features mix Polygon/MultiPolygon with GeometryCollection geometries that embed lines, which a single Shapefile cannot hold).
-        polygons_only: If True, coerce features to polygon-only geometry before export (required to export WDPA as a Shapefile; see keep_polygon_geometries). Default False.
+        folder: Drive folder for the export.
+        file_prefix: Filename stem and task description.
+        country: Alpha-3 country code (e.g. 'BWA'), or None to omit the country filter.
+        identifier: Protected-area SITE_ID (historically WDPAID), or None to omit the site filter.
+        file_format: Vector format, e.g. 'GeoJSON' (default), 'SHP' or 'CSV'.
+        polygons_only: Coerce mixed geometries with keep_polygon_geometries() before export.
+            Set True for SHP. False by default.
 
     Returns:
-        ee.FeatureCollection of the filtered WDPA polygons (a batch export task to Drive is started as a side effect).
+        The filtered WDPA polygons submitted for export.
 
     Raises:
-        ValueError: If both country and identifier are None.
+        ValueError: If both country and identifier are None (global export).
     """
     if country is None and identifier is None:
         raise ValueError(

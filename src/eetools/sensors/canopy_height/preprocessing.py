@@ -81,32 +81,22 @@ def get_canopy_height(
     pin_projection: bool = False,
     asset: str | None = None,
 ) -> ee.Image:
-    """Load a canopy height model as a single ``canopy_height`` band (metres).
-
-    By default this is the Meta/WRI 1 m v1 mosaic. Its source is a tiled
-    ee.ImageCollection, so the tiles are mosaicked into one wall-to-wall image. v1 is
-    a fused 2009-2020 baseline (~80% 2018-2020 imagery), not a dated annual layer.
-
-    Pass ``asset`` to load another CHM instead, e.g. a per-project Meta/WRI CHMv2 clip
-    (``projects/<p>/assets/chmv2_...``). An ``ee.Image`` asset is used as it is (it
-    keeps its native projection, so ``pin_projection`` changes nothing). An
-    ``ee.ImageCollection`` asset is mosaicked like v1. Either way the first band
-    becomes ``canopy_height``. Checking the asset type costs one ``ee.data.getAsset``
-    call.
-
-    Every CHM here is a single-date baseline. Never difference one against another
-    epoch or product to infer change.
+    """Load a canopy height baseline in metres.
+    Each CHM is a static baseline. Use get_echosat() for change within a consistent annual series.
+    Inspecting a custom asset costs one ee.data.getAsset call.
 
     Args:
-        aoi: Optional area of interest as ee.Geometry; if provided, the image is clipped to it.
-        pin_projection: Set a mosaic's default projection to its tiles' native (~1 m) projection. A bare ``mosaic()`` has none, which ``reduceResolution`` rejects; pass True before aggregating.
-        asset: Optional EE ID of another canopy height image or image collection (metres in the first band). None (default) loads Meta v1.
+        aoi: Boundary to clip to, or None for the full extent.
+        pin_projection: Pin mosaics to the native tile projection before reduceResolution.
+            Single-image assets always retain their native projection.
+        asset: EE asset ID with metres in its first band. Collections are mosaicked.
+            None uses the Meta/WRI 1 m v1 mosaic (2009–2020, ~80% from 2018–2020).
 
     Returns:
-        ee.Image with a single 'canopy_height' band (metres), clipped to aoi when provided.
+        The first source band renamed to 'canopy_height' (metres).
 
     Raises:
-        ValueError: If ``asset`` cannot be read or is neither an image nor an image collection.
+        ValueError: If the asset is unreadable or is neither an image nor an image collection.
     """
     if _is_default_chm(asset):
         collection = ee.ImageCollection(META_CANOPY_HEIGHT_COLLECTION)
@@ -138,22 +128,18 @@ def get_canopy_height(
 
 
 def canopy_height_asset_info(asset: str | None = None) -> dict[str, str]:
-    """Data-register fields of the canopy height source used by ``get_canopy_height``.
-
-    For the default Meta v1 mosaic this needs no EE call. For another asset it reads
-    the asset's ``version``, ``acq_dates`` and ``license`` properties, which the
-    CHMv2 project clips carry. A missing property is reported as such and never
-    guessed. A licence read from an asset property is the uploader's record, not the
-    provider's terms page.
+    """Report data-register fields for the canopy height source.
+    Custom asset metadata comes from 'version', 'acq_dates' and 'license'.
+    Missing properties are reported explicitly, and licence reflects the uploader's record.
 
     Args:
-        asset: EE ID passed to ``get_canopy_height(asset=...)``; None for Meta v1.
+        asset: EE ID passed to get_canopy_height(), or None for Meta v1 (no EE request).
 
     Returns:
-        dict with ``dataset_id``, ``version`` (e.g. 'v2 (acquired 2017-02-12..2020-02-20)') and ``licence``.
+        'dataset_id', 'version' (e.g. 'v2 (acquired 2017-02-12..2020-02-20)') and 'licence'.
 
     Raises:
-        ValueError: If ``asset`` cannot be read.
+        ValueError: If the asset cannot be read.
     """
     if _is_default_chm(asset):
         return {
@@ -178,17 +164,14 @@ def canopy_height_asset_info(asset: str | None = None) -> dict[str, str]:
 
 
 def get_eth_canopy_height_2020(aoi: ee.Geometry | None = None) -> ee.Image:
-    """ETH Global Canopy Height 2020 (10 m, Sentinel-2 + GEDI) and its uncertainty.
-
-    Static 2020 baseline from Lang et al. (2023). Built-up areas, snow/ice and
-    permanent water were set to no-data (255) by the producers and are masked here.
-    CC BY 4.0.
+    """Load the ETH Global Canopy Height 2020 baseline and its uncertainty.
+    Built-up areas, snow/ice and permanent water are masked (source code 255).
 
     Args:
-        aoi: Optional area of interest as ee.Geometry; the image is clipped to it when given.
+        aoi: Boundary to clip to, or None for the full extent.
 
     Returns:
-        ee.Image with bands ``canopy_height`` and ``canopy_height_sd`` (metres, native 10 m projection).
+        'canopy_height' and 'canopy_height_sd' in metres at the native 10 m projection (CC BY 4.0).
     """
     bands = []
     for asset, name in (
@@ -204,19 +187,16 @@ def get_eth_canopy_height_2020(aoi: ee.Geometry | None = None) -> ee.Image:
 def get_glad_canopy_height_2019(
     aoi: ee.Geometry | None = None, *, pin_projection: bool = False
 ) -> ee.Image:
-    """GLAD Global Forest Canopy Height 2019 (30 m, GEDI + Landsat), mosaicked.
-
-    Values 0-60 are canopy height in metres; the codes 101 (water), 102 (snow/ice)
-    and 103 (no data) are masked. 0 is kept as 0 m (non-forest): the GLAD page
-    also lists 0 as no-data for its EE copy, so treat 0 with care. The model
-    saturates above ~30 m. Static 2019 baseline (Potapov et al.).
+    """Load the mosaicked GLAD Global Forest Canopy Height 2019 baseline.
+    Codes 101 (water), 102 (snow/ice) and 103 (no data) are masked. The model saturates above ~30 m.
+    Code 0 is retained as non-forest, though the GLAD catalog also lists it as no data for the EE copy.
 
     Args:
-        aoi: Optional area of interest as ee.Geometry; the image is clipped to it when given.
-        pin_projection: Set the mosaic's default projection to the tiles' native 30 m projection; pass True before ``reduceResolution``.
+        aoi: Boundary to clip to, or None for the full extent.
+        pin_projection: Pin the mosaic to the native 30 m tile projection before reduceResolution.
 
     Returns:
-        ee.Image with a single ``canopy_height`` band (metres).
+        A single 'canopy_height' band with values of 0–60 metres.
     """
     collection = ee.ImageCollection(GLAD_CANOPY_HEIGHT_2019)
     height = collection.mosaic().select([CANOPY_HEIGHT_SOURCE_BAND], ["canopy_height"])
@@ -266,30 +246,22 @@ def get_echosat(
     mask_water: bool = True,
     pin_projection: bool = False,
 ) -> ee.Image:
-    """ECHOSAT annual canopy height 2018-2024 (10 m), one band per year, in metres.
-
-    The MGRS-zone tiles are mosaicked (filtered to ``aoi`` when given). Bands ``b1..b7``
-    are 2018..2024, stored as int16 centimetres, and are returned as float metres
-    named ``canopy_height_<year>``. ECHOSAT has no water mask of its own (open
-    water reads ~2.5-5.8 m), so ESA WorldCover permanent water (class 80) is masked
-    by default.
-
-    ECHOSAT is one consistent annual series, so year-to-year differences within it
-    are meaningful (unlike differencing two single-date products). Its accuracy is
-    indicative: treat changes of a metre or two as noise, and never difference it
-    against another CHM.
+    """Load the mosaicked 10 m ECHOSAT annual canopy heights for 2018–2024.
+    Source bands b1–b7 hold int16 centimetres in year order.
+    Compare years within ECHOSAT only, and treat changes of a metre or two as noise.
 
     Args:
-        aoi: Optional area of interest; tiles are filtered to it and the image is clipped to it.
-        years: Years to return (default every year, 2018-2024), in the band order wanted.
-        mask_water: Mask ESA WorldCover v200 permanent water, class 80 (default True).
-        pin_projection: Set the mosaic's default projection to the first tile's native 10 m UTM projection. A bare ``mosaic()`` has none, which ``reduceResolution`` rejects; pass True before aggregating.
+        aoi: Boundary used to filter MGRS tiles and clip the mosaic, or None for all tiles.
+        years: Years in the desired band order, or None for all years (2018–2024).
+        mask_water: Mask ESA WorldCover v200 permanent water (class 80) by default.
+            With False, ECHOSAT has no water mask and open water can read ~2.5–5.8 m.
+        pin_projection: Pin the mosaic to the first tile's native 10 m UTM projection before reduceResolution.
 
     Returns:
-        ee.Image (float) with one ``canopy_height_<year>`` band (metres) per year.
+        One float 'canopy_height_<year>' band in metres per requested year.
 
     Raises:
-        ValueError: If a year is outside 2018-2024, repeated, or ``years`` is empty.
+        ValueError: If years is empty, contains a duplicate, or includes a year outside 2018–2024.
     """
     wanted = _check_echosat_years(years)
     sources = [ECHOSAT_SOURCE_BANDS[ECHOSAT_YEARS.index(y)] for y in wanted]
@@ -355,41 +327,27 @@ def woody_fraction_from_chm(
     scale: float = WOODY_FRACTION_SCALE_M,
     max_pixels: int = WOODY_FRACTION_MAX_PIXELS,
 ) -> ee.Image:
-    """Aggregate a fine canopy height model to the fraction of each coarse pixel
-    covered by canopy at or above each height threshold.
-
-    For each ``h``: ``chm.gte(h).reduceResolution(mean, maxPixels=max_pixels)``
-    reprojected to the output grid, i.e. the area-weighted share of *valid* CHM
-    pixels with height >= h. ``chm_valid_frac`` is the share of the output pixel
-    covered by valid (unmasked) CHM pixels, so a fraction resting on few valid
-    pixels can be screened out. Output is float32 in [0, 1];
-    ``export_composites_per_site`` scales it to int16 like the other bands.
-
-    The default CHM is the Meta/WRI 1 m v1 canopy height (``get_canopy_height``): a
-    fused 2009-2020 baseline (~80% 2018-2020 imagery), not a dated layer. For
-    another CHM (e.g. a CHMv2 project clip) pass
-    ``chm=get_canopy_height(asset=..., pin_projection=True)``. Never difference a
-    CHM against another epoch to infer change.
-
-    Gotcha: ``reduceResolution`` defaults to ``maxPixels=64``, but 10 m from 1 m
-    needs 100 input pixels per output pixel, so the default here is 256. Raise it
-    for coarser outputs (EE errors with "Too many input pixels per output pixel").
-    The final ``reproject`` is what drives the aggregation; keep this at the end of
-    the pipeline and export on the same grid (pass the export's ``crs_transform``).
+    """Calculate the area-weighted fraction of valid canopy at or above each height threshold.
+    Reproject at the end of the pipeline and export with the same crs_transform.
+    Use chm_valid_frac to screen sparse coverage. export_composites_per_site scales fractions to int16.
 
     Args:
-        chm: Single-band canopy height image in metres at its native (fine) resolution, with a fixed default projection (call ``setDefaultProjection`` on a ``mosaic()``, which has none); defaults to the Meta 1 m mosaic, pinned to its tiles' native projection.
-        heights_m: Height thresholds in metres, each > 0 (default 2, 3, 5).
-        crs: Output CRS, e.g. the project UTM zone.
-        crs_transform: Output affine ``[xScale, 0, x0, 0, -yScale, y0]`` (preferred; e.g. from ``io.snapped_transform``). When given, ``scale`` is ignored.
-        scale: Output pixel size in ``crs`` units when ``crs_transform`` is None (default 10).
-        max_pixels: ``reduceResolution`` maxPixels (default 256).
+        chm: Fine single-band height in metres with a fixed projection (pin mosaics with
+            get_canopy_height(asset=..., pin_projection=True)). None uses the pinned Meta/WRI 1 m v1 baseline.
+        heights_m: Positive thresholds in metres (default 2, 3, 5).
+        crs: Output CRS, such as the project UTM zone.
+        crs_transform: Preferred output affine [xScale, 0, x0, 0, -yScale, y0], e.g. from
+            io.snapped_transform. Overrides scale when supplied.
+        scale: Output pixel size in CRS units when crs_transform is None (default 10).
+        max_pixels: Input pixels allowed per output pixel (default 256). Increase for coarser grids
+            if EE reports "Too many input pixels per output pixel" (1 m to 10 m needs 100).
 
     Returns:
-        ee.Image (float32) with bands ``woody_frac_h<label>`` per height (``h2``, ``h2p5`` for 2.5 m, ...) then ``chm_valid_frac``.
+        Float32 fractions (0–1), 'woody_frac_h<label>' (e.g. h2p5 for 2.5 m) then 'chm_valid_frac' for valid coverage.
 
     Raises:
-        ValueError: If ``heights_m`` is empty, has a non-positive or duplicate height, ``crs_transform`` is not 6 numbers, or ``scale``/``max_pixels`` is not positive.
+        ValueError: If heights_m is empty or has non-positive or duplicate heights, crs_transform
+            is not six numbers, or scale or max_pixels is non-positive.
     """
     heights = [float(h) for h in heights_m]
     if not heights:

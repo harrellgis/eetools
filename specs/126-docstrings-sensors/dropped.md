@@ -58,3 +58,59 @@
 ## src/eetools/sensors/modis/preprocessing.py
 
 - `src/eetools/sensors/modis/preprocessing.py:get_mcd12q2` Meant for an SOS cross-check, not as the primary SOS.
+
+## src/eetools/sensors/bii/preprocessing.py
+
+- `src/eetools/sensors/bii/preprocessing.py:_land_use_intensity` Land Use Intensity is undefined for certain land-use classes, so those classes (``BII_EXCLUDED_LAND_USE_CLASSES``) are masked out of the intensity band.
+- `src/eetools/sensors/bii/preprocessing.py:get_bii_image` Mirrors the published sat-io processing: the per-resolution ImageCollection is flattened with ``toBands()`` and renamed, the per-taxon BII bands are self-masked (zeros dropped), the Land Use Intensity band is masked for excluded land-use classes, and the global BII validity mask is applied.
+
+## src/eetools/sensors/canopy_height/preprocessing.py
+
+- `src/eetools/sensors/canopy_height/preprocessing.py:get_canopy_height` Pass ``asset`` to load another CHM instead, e.g. a per-project Meta/WRI CHMv2 clip (``projects/<p>/assets/chmv2_...``).
+- `src/eetools/sensors/canopy_height/preprocessing.py:get_eth_canopy_height_2020` ETH Global Canopy Height 2020 (10 m, Sentinel-2 + GEDI) and its uncertainty.
+- `src/eetools/sensors/canopy_height/preprocessing.py:get_eth_canopy_height_2020` Static 2020 baseline from Lang et al. (2023).
+- `src/eetools/sensors/canopy_height/preprocessing.py:get_glad_canopy_height_2019` GLAD Global Forest Canopy Height 2019 (30 m, GEDI + Landsat), mosaicked.
+- `src/eetools/sensors/canopy_height/preprocessing.py:get_glad_canopy_height_2019` Static 2019 baseline (Potapov et al.).
+- `src/eetools/sensors/canopy_height/preprocessing.py:woody_fraction_from_chm` Gotcha: ``reduceResolution`` defaults to ``maxPixels=64``, but 10 m from 1 m needs 100 input pixels per output pixel, so the default here is 256.
+
+## src/eetools/sensors/chirps/preprocessing.py
+
+- `src/eetools/sensors/chirps/preprocessing.py:export_daily_rainfall_table` Each daily image of each version is reduced over every region (``reduceRegions`` mean at ``scale``) into rows with columns ``date`` (YYYY-MM-DD), ``region_id`` (the ``id_property`` value), ``ppt_mm`` (mm/day; empty where a region has no data) and ``chirps_version``.
+
+## src/eetools/sensors/dem/preprocessing.py
+
+- `src/eetools/sensors/dem/preprocessing.py:get_copernicus_dem` This is the canonical elevation source for the package.
+- `src/eetools/sensors/dem/preprocessing.py:get_copernicus_dem` The GLO30 product is a tiled ``ee.ImageCollection``; the tiles are mosaicked and the mosaic is pinned to the dataset's native projection so downstream terrain analysis runs at the native 30 m scale and CRS (a flat mosaic otherwise defaults to a 1-degree projection, which would make slope/aspect meaningless).
+
+## src/eetools/sensors/esa_cci_biomass/preprocessing.py
+
+- `src/eetools/sensors/esa_cci_biomass/preprocessing.py:get_esa_cci_agb` Map years are 2007, 2010 and 2015-2022 (``ESA_CCI_AGB_YEARS``); v7 (2023-24) is not in EE.
+- `src/eetools/sensors/esa_cci_biomass/preprocessing.py:get_esa_cci_agb_change` Only the published pairs (``ESA_CCI_AGB_DIFF_PAIRS``: consecutive years 2015-2022, 2007-2010 and 2010-2020) are allowed, because other pairs have no uncertainty layer.
+
+## src/eetools/sensors/isda/preprocessing.py
+
+- `src/eetools/sensors/isda/preprocessing.py:get_soil_texture` These are condition-independent edaphic predictors (unlike soil carbon).
+- `src/eetools/sensors/isda/preprocessing.py:get_soil_texture` Sand and clay are stored as integer % with no back-transform (checked against the catalog 2026-11-05); the texture class is the USDA texture class code.
+
+## src/eetools/sensors/palsar/preprocessing.py
+
+- `src/eetools/sensors/palsar/preprocessing.py:palsar2_dn_to_db` gamma0 dB = 10 * log10(DN^2) - 83.0 (JAXA calibration), computed as 20 * log10(DN) - 83.0.
+- `src/eetools/sensors/palsar/preprocessing.py:get_palsar2_scansar` Each scene is converted with ``palsar2_scansar_to_gamma0``.
+- `src/eetools/sensors/palsar/preprocessing.py:get_palsar2_scansar` ScanSAR scenes mix incidence angles, look directions and soil-moisture states, so comparing different seasons confounds structure with moisture.
+
+## src/eetools/sensors/terraclimate/preprocessing.py
+
+- `src/eetools/sensors/terraclimate/preprocessing.py:terraclimate_climatology_from_mean` Annual totals are the mean monthly value x 12, so aridity ``(P - PET) / PET`` is the same whether computed on monthly means or annual sums.
+
+## src/eetools/sensors/vecea/preprocessing.py
+
+- `src/eetools/sensors/vecea/preprocessing.py:<module>` LICENCE: the Zenodo deposit (10.5281/zenodo.11125645) says CC BY 4.0, but the bundled 2015 terms forbid redistribution and commercial use without permission, so the default asset is private.
+- `src/eetools/sensors/vecea/preprocessing.py:<module>` To use it under another project, rebuild it (``constants.VECEA_REPRODUCE_STEPS``): download ``pnv_vecea_v2_0_<Country>_raster.zip`` from Zenodo, upload ``pnv_vecea_v2_0_<Country>.tif`` as an image asset with pyramiding policy MODE, then set ``EETOOLS_VECEA_ASSET`` or pass ``asset_id=`` / ``asset_overrides={"vecea": ...}``.
+
+## src/eetools/sensors/wdpa/preprocessing.py
+
+- `src/eetools/sensors/wdpa/preprocessing.py:keep_polygon_geometries` WDPA features can carry GeometryCollection geometries that mix polygons with lines; a Shapefile cannot hold multiple geometry types in one file, so coerce to the polygon parts before a SHP export.
+- `src/eetools/sensors/wdpa/preprocessing.py:keep_polygon_geometries` WDPA polygon features always have at least one polygon part; a feature with none would become empty.
+- `src/eetools/sensors/wdpa/preprocessing.py:export_wdpa_in_aoi_to_drive` Convenience wrapper over get_wdpa_in_aoi + eetools.io.export_table_to_drive: it builds the AOI-filtered protected-area collection, starts a Drive table-export task, and returns the collection.
+- `src/eetools/sensors/wdpa/preprocessing.py:export_wdpa_to_drive` Convenience wrapper over get_wdpa_collection + eetools.io.export_table_to_drive.
+- `src/eetools/sensors/wdpa/preprocessing.py:export_wdpa_to_drive` At least one of ``country`` or ``identifier`` must be given — exporting the full global WDPA (>200k features) is refused to avoid an accidental enormous export.

@@ -8,18 +8,17 @@ from eetools.constants import (
 
 
 def get_sm2rain_climatology(months: list[int] | None = None) -> ee.ImageCollection:
-    """Build the OpenLandMap SM2RAIN 1 km long-term (2007-2018) monthly precipitation
-    climatology as one image per calendar month.
-
-    The source is a single 12-band ee.Image (jan..dec), not a time series, so there is
-    no date filtering or validation; images carry a 'month' property instead of
-    system:time_start.
+    """Build the OpenLandMap SM2RAIN 1 km monthly precipitation climatology for 2007–2018.
+    Split the source's jan–dec bands without date filtering or validation.
 
     Args:
-        months: Calendar months to include as integers 1-12 (default all twelve, in the order given).
+        months: Calendar months (1–12) in output order, or None for all twelve.
 
     Returns:
-        ee.ImageCollection with one image per requested month, each holding a single 'precipitation' band (mean mm/month) and 'month' (1-12) and 'month_name' (e.g. 'jan') properties. Raises ValueError if any month is outside 1-12.
+        One 'precipitation' image (mean mm/month) per month, with 'month' (1–12) and 'month_name' (e.g. 'jan') instead of system:time_start.
+
+    Raises:
+        ValueError: If any month is outside 1–12.
     """
     months = list(range(1, 13)) if months is None else months
     invalid = [m for m in months if not 1 <= m <= 12]

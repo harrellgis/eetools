@@ -83,21 +83,15 @@ def get_satellite_embedding_collection(
 
 
 def embedding_similarity(image_a: ee.Image, image_b: ee.Image) -> ee.Image:
-    """Compute the per-pixel cosine similarity between two embedding images.
-
-    Satellite Embedding vectors are unit-length, so their dot product equals the cosine
-    similarity between the two years' 64-D vectors: ``1`` means identical surface
-    conditions and lower values mean greater change — the product's built-in
-    change-detection measure. Both images must carry the same embedding bands (the full
-    ``A00``–``A63`` stack); pass two annual images (e.g. successive years) over the same
-    AOI and CRS.
+    """Compute per-pixel cosine similarity between two annual satellite embeddings.
+    A score of 1 indicates identical embeddings. Lower scores indicate greater surface change.
 
     Args:
-        image_a: First embedding ee.Image (e.g. the earlier year).
-        image_b: Second embedding ee.Image (e.g. the later year); must share image_a's bands.
+        image_a: Reference year's unit-length embedding with bands 'A00'–'A63'.
+        image_b: Comparison year's embedding with the same bands, AOI and CRS.
 
     Returns:
-        Single-band ee.Image named 'similarity' holding the per-pixel dot product (cosine similarity, in [-1, 1]) of the two embedding vectors.
+        'similarity', the dot product of the two 64-D vectors in [-1, 1].
     """
     dot = ee.Image(image_a).multiply(ee.Image(image_b)).reduce(ee.Reducer.sum())
     return dot.rename("similarity")

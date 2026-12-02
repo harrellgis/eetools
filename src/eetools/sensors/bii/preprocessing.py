@@ -36,17 +36,7 @@ def get_bii_mask() -> ee.Image:
 
 
 def _land_use_intensity(named_image: ee.Image) -> ee.Image:
-    """Build the masked Land Use Intensity band from a renamed BII image.
-
-    Land Use Intensity is undefined for certain land-use classes, so those classes
-    (``BII_EXCLUDED_LAND_USE_CLASSES``) are masked out of the intensity band.
-
-    Args:
-        named_image: BII image whose bands have been renamed to the friendly names.
-
-    Returns:
-        ee.Image single-band 'Land Use Intensity' with excluded classes masked.
-    """
+    """Build the 'Land Use Intensity' band from renamed BII bands, masking BII_EXCLUDED_LAND_USE_CLASSES."""
     land_use = named_image.select(BII_LAND_USE_BAND)
     lc_mask = land_use.neq(BII_EXCLUDED_LAND_USE_CLASSES[0])
     for cls in BII_EXCLUDED_LAND_USE_CLASSES[1:]:
@@ -55,18 +45,18 @@ def _land_use_intensity(named_image: ee.Image) -> ee.Image:
 
 
 def get_bii_image(resolution: str = "1km") -> ee.Image:
-    """Build the processed multiband BII image for a given resolution.
-
-    Mirrors the published sat-io processing: the per-resolution ImageCollection is
-    flattened with ``toBands()`` and renamed, the per-taxon BII bands are self-masked
-    (zeros dropped), the Land Use Intensity band is masked for excluded land-use
-    classes, and the global BII validity mask is applied.
+    """Build the processed multiband BII image at the requested resolution.
+    Flatten and rename the source bands, mask zero per-taxon BII and excluded land-use classes
+    in 'Land Use Intensity', and apply the global BII validity mask.
 
     Args:
-        resolution: Source resolution, either '1km' (default) or '8km'.
+        resolution: Source resolution, '1km' (default) or '8km'.
 
     Returns:
-        ee.Image with bands BII_PROCESSED_BANDS (per-taxon BII bands + 'Land Use' + 'Land Use Intensity'). Raises ValueError for an unknown resolution.
+        BII_PROCESSED_BANDS (per-taxon BII, 'Land Use' and 'Land Use Intensity').
+
+    Raises:
+        ValueError: If the resolution is unknown.
     """
     if resolution not in _BII_SOURCES:
         raise ValueError(

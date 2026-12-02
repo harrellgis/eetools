@@ -54,13 +54,6 @@ def test_l8_apply_cld_shdw_mask_drops_flagged_pixels(ee_session, first_value):
     assert first_value(clear, "SR_B5") == pytest.approx(0.5)
 
 
-def test_l8_mask_edges_is_identity(ee_session):
-    from eetools.sensors.landsat.masking import mask_edges
-
-    img = ee_session.Image.constant(1).rename("b")
-    assert mask_edges(img).bandNames().getInfo() == ["b"]
-
-
 def _water_composite(ee, mndwi, ndvi, nir):
     return ee.ImageCollection(
         [

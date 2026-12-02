@@ -188,6 +188,16 @@ def test_calc_indices_skips_ndre_without_red_edge(
     assert "NDRE" not in out.bandNames().getInfo()
 
 
+def test_calc_embi_value(synthetic_reflectance_image, first_value):
+    from eetools.sensors.indices import calc_embi
+
+    # Hand-computed from the fixture; MNDWI is negative here and must not be masked.
+    mbi, mndwi = -0.4 / 0.9 + 0.5, -0.05 / 0.45
+    out = calc_embi(synthetic_reflectance_image, "swir1", "swir2", "nir", "green")
+    expected = (mbi - mndwi - 0.5) / (mbi + mndwi + 1.5)
+    assert first_value(out, "EMBI") == pytest.approx(expected, rel=1e-5)
+
+
 def test_calc_ndbi_value(
     synthetic_reflectance_image, first_value, reflectance_band_map
 ):

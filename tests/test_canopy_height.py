@@ -444,7 +444,10 @@ def test_get_echosat_no_water_mask_and_pin(mock_ee):
 
 
 def test_get_echosat_collection_one_image_per_year(mock_ee):
-    with patch.object(chm_mod, "get_echosat") as get_stack:
+    with (
+        patch.object(chm_mod, "get_echosat") as get_stack,
+        patch.object(chm_mod, "set_year") as set_year,
+    ):
         chm_mod.get_echosat_collection("AOI", years=[2019, 2023], mask_water=False)
     get_stack.assert_called_once_with(
         "AOI", [2019, 2023], mask_water=False, pin_projection=False
@@ -456,7 +459,7 @@ def test_get_echosat_collection_one_image_per_year(mock_ee):
     ]
     (images,), _ = mock_ee.ImageCollection.call_args
     assert len(images) == 2
-    years = [c.args[0]["year"] for c in stack.select.return_value.set.call_args_list]
+    years = [c.args[1] for c in set_year.call_args_list]
     assert years == [2019, 2023]
 
 

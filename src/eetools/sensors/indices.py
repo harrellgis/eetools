@@ -813,29 +813,25 @@ def calc_embi(
     green_band: str,
     output_band: str = "EMBI",
 ) -> ee.Image:
-    """Calculate the Enhanced Modified Bare Soil Index, which suppresses built-up
-    surfaces when isolating bare soil.
+    """Calculate the Enhanced Modified Bare Soil Index (bare soil, built-up suppressed).
+
+    ASI: EMBI (doi:10.1016/j.jag.2022.102703), built from MBI and the green/SWIR1 MNDWI.
+    MNDWI uses band arithmetic, not normalizedDifference, so valid negative inputs survive.
 
     Args:
         image: ee.Image containing at least swir1_band, swir2_band, nir_band, and green_band.
         swir1_band: Name of the SWIR1 reflectance band.
         swir2_band: Name of the SWIR2 reflectance band.
         nir_band: Name of the near-infrared reflectance band.
-        green_band: Name of the green reflectance band.
+        green_band: Green reflectance band used with SWIR1 for MNDWI.
         output_band: Name of the output EMBI band (default 'EMBI').
 
     Returns:
         ee.Image with a single band named output_band containing EMBI values.
-
-    ASI: EMBI (doi:10.1016/j.jag.2022.102703). Built from MBI and the green/SWIR1 MNDWI;
-        computed with band arithmetic (not normalizedDifference) so validly-negative
-        intermediates are preserved.
     """
     swir1 = image.select(swir1_band)
-    swir2 = image.select(swir2_band)
-    nir = image.select(nir_band)
     green = image.select(green_band)
-    mbi = swir1.subtract(swir2).subtract(nir).divide(swir1.add(swir2).add(nir)).add(0.5)
+    mbi = calc_mbi(image, swir1_band, swir2_band, nir_band)
     mndwi = green.subtract(swir1).divide(green.add(swir1))
     embi = mbi.subtract(mndwi).subtract(0.5).divide(mbi.add(mndwi).add(1.5))
     return embi.rename(output_band)

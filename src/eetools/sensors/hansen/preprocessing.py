@@ -45,29 +45,27 @@ def get_forest_2000(aoi: ee.Geometry | None = None) -> ee.Image:
 
 
 def get_tree_cover_mask(
-    aoi: ee.Geometry,
+    aoi: ee.Geometry | None = None,
     threshold: int = HANSEN_TREE_COVER_THRESHOLD,
 ) -> ee.Image:
-    """Return a binary forest/non-forest mask where year-2000 canopy cover meets a
-    threshold.
+    """Return a binary forest mask based on year-2000 canopy cover.
 
     Args:
-        aoi: Area of interest as ee.Geometry; the result is clipped to it.
+        aoi: Area to clip the mask to (None leaves it unclipped).
         threshold: Minimum year-2000 canopy cover % counted as forest (default HANSEN_TREE_COVER_THRESHOLD).
 
     Returns:
-        ee.Image with a single binary band (1 where treecover2000 >= threshold, else 0) clipped to the AOI.
+        ee.Image with one binary band (1 where treecover2000 >= threshold, else 0).
     """
     mask = get_forest_change_image().select(HANSEN_TREECOVER_BAND).gte(threshold)
-    return mask.clip(aoi)
+    return mask if aoi is None else mask.clip(aoi)
 
 
 def get_forest_loss_image(
     aoi: ee.Geometry | None = None,
     tree_cover_threshold: int = HANSEN_TREE_COVER_THRESHOLD,
 ) -> ee.Image:
-    """Return a binary forest-loss image (forest in 2000 AND a loss event), clipped to
-    the AOI.
+    """Return a binary forest-loss image for pixels forested in 2000.
 
     Args:
         aoi: Area of interest as ee.Geometry; the result is clipped to it (None: unclipped).
@@ -77,7 +75,7 @@ def get_forest_loss_image(
         ee.Image with a single binary 'forest_loss' band (1 where year-2000 forest was lost during the study period) clipped to the AOI.
     """
     gfc = get_forest_change_image()
-    forest2000 = gfc.select(HANSEN_TREECOVER_BAND).gte(tree_cover_threshold)
+    forest2000 = get_tree_cover_mask(threshold=tree_cover_threshold)
     loss = gfc.select(HANSEN_LOSS_BAND)
 
     forest_loss = forest2000.And(loss).rename("forest_loss")
@@ -101,7 +99,7 @@ def get_forest_loss_year_image(
         ee.Image with a single 'lossyear' band (1-25, masked to year-2000 forest pixels) clipped to the AOI.
     """
     gfc = get_forest_change_image()
-    forest2000 = gfc.select(HANSEN_TREECOVER_BAND).gte(tree_cover_threshold)
+    forest2000 = get_tree_cover_mask(threshold=tree_cover_threshold)
     lossyear = (
         gfc.select(HANSEN_LOSSYEAR_BAND).updateMask(forest2000).rename("lossyear")
     )
@@ -132,13 +130,8 @@ def get_forest_loss_in_period(
 ) -> ee.Image:
     """Return binary forest loss restricted to a year range, masked to year-2000 forest.
 
-    The 'lossyear' band encodes 1-25 for 2001-2025; this selects loss whose absolute
-    year falls within ``[start_year, end_year]`` (inclusive) and intersects it with the
-    year-2000 forest mask.
-
-    The source ``lossyear`` band is masked wherever no loss occurred, so it is unmasked
-    to 0 first: pixels without loss in the period are 0, not masked, and area means
-    (e.g. a loss fraction) are correct.
+    Source 'lossyear' codes 1-25 represent 2001-2025 and are masked where no loss occurred.
+    Unmasking to 0 includes no-loss pixels in area means such as loss fraction.
 
     Args:
         aoi: Area of interest as ee.Geometry; the result is clipped to it.
@@ -147,7 +140,11 @@ def get_forest_loss_in_period(
         tree_cover_threshold: Minimum year-2000 canopy cover % counted as forest (default HANSEN_TREE_COVER_THRESHOLD).
 
     Returns:
-        ee.Image with a single binary 'forest_loss' band (1 where year-2000 forest was lost within the period) clipped to the AOI. Raises ValueError if the year range is invalid or outside the dataset's coverage.
+        ee.Image with one binary 'forest_loss' band clipped to the AOI, with 1 for
+        year-2000 forest lost within the inclusive period and 0 elsewhere.
+
+    Raises:
+        ValueError: If the year range is invalid or outside the dataset's coverage.
     """
     min_year = HANSEN_LOSSYEAR_EPOCH + 1
     max_year = HANSEN_LOSSYEAR_EPOCH + HANSEN_LOSSYEAR_MAX
@@ -162,7 +159,7 @@ def get_forest_loss_in_period(
         )
 
     gfc = get_forest_change_image()
-    forest2000 = gfc.select(HANSEN_TREECOVER_BAND).gte(tree_cover_threshold)
+    forest2000 = get_tree_cover_mask(threshold=tree_cover_threshold)
     # lossyear is masked where no loss occurred; without unmask(0) every no-loss pixel
     # would be masked and an area mean would only see loss pixels.
     lossyear = gfc.select(HANSEN_LOSSYEAR_BAND).unmask(0)

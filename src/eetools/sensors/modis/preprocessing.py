@@ -35,6 +35,7 @@ from eetools.constants import (
     MODIS_VI_SCALE_FACTOR,
     MODIS_VI_SCALED_BANDS,
 )
+from eetools.sensors.indices import calc_fpar
 from eetools.sensors.modis.masking import (
     add_modis_burned_band,
     mask_modis_npp_fill,
@@ -42,8 +43,10 @@ from eetools.sensors.modis.masking import (
     mask_modis_vi_qa,
 )
 from eetools.utils import (
+    set_year,
     validate_collection_date_range,
     validate_collection_year_range,
+    validate_year_order,
 )
 
 # --------------------------------------------------------------------------- #
@@ -176,15 +179,12 @@ def overwrite_fpar_band(
     Returns:
         ee.Image with the specified fPAR band replaced by the newly computed values in [0, max_fpar].
     """
-    ndvi = image.normalizedDifference([nir_band, red_band])
-    fpar = (
-        ndvi.subtract(ndvi_soil)
-        .divide(ndvi_veg - ndvi_soil)
-        .clamp(0, 1)
-        .multiply(max_fpar)
-        .rename(output_band)
+    return image.addBands(
+        calc_fpar(
+            image, nir_band, red_band, ndvi_soil, ndvi_veg, max_fpar, output_band
+        ),
+        overwrite=True,
     )
-    return image.addBands(fpar, overwrite=True)
 
 
 # --------------------------------------------------------------------------- #
@@ -393,8 +393,7 @@ def get_modis_annual_ndvi(
     Raises:
         ValueError: If end_year < start_year or the window is outside MOD13Q1.
     """
-    if end_year < start_year:
-        raise ValueError(f"end_year ({end_year}) must be >= start_year ({start_year}).")
+    validate_year_order(start_year, end_year)
     col = get_modis_vi_collection(
         aoi, f"{start_year}-01-01", f"{end_year + 1}-01-01"
     ).select(["NDVI"])
@@ -449,17 +448,15 @@ def get_modis_nbar_collection(
 ) -> ee.ImageCollection:
     """MODIS MCD43A4 NBAR (500 m) NIR/SWIR reflectance with NDMI and NBR bands.
 
-    Each daily value comes from a 16-day retrieval window, so consecutive days are
-    near-duplicates; only every ``subsample_days``-th day from Jan 1 of each year is
-    kept (~46 images/yr at the default 8). Pixels are kept where the mandatory
-    quality of bands 2, 6 and 7 is <= 1 (full or magnitude inversion).
+    Daily values come from 16-day retrieval windows, so consecutive days are near-duplicates.
 
     Args:
         aoi: Area of interest as ee.Geometry.
         start_year: First year (inclusive).
         end_year: Last year (inclusive).
-        subsample_days: Day step for subsampling (default 8; 1 keeps every day).
-        apply_qa_mask: If True (default), apply the QA <= 1 rule.
+        subsample_days: Keep every Nth day from Jan 1 each year (default 8, ~46 images/yr; 1 keeps all).
+        apply_qa_mask: If True (default), require mandatory QA <= 1 for bands 2, 6 and 7
+            (full or magnitude inversion).
 
     Returns:
         ee.ImageCollection with bands 'nir', 'swir1', 'swir2' (reflectance) and
@@ -469,8 +466,7 @@ def get_modis_nbar_collection(
         ValueError: If end_year < start_year, subsample_days < 1, or the window is
             outside the MCD43A4 data.
     """
-    if end_year < start_year:
-        raise ValueError(f"end_year ({end_year}) must be >= start_year ({start_year}).")
+    validate_year_order(start_year, end_year)
     if subsample_days < 1:
         raise ValueError("subsample_days must be >= 1.")
     _validate_modis_date_range(
@@ -551,6 +547,7 @@ def days_since_epoch(year: int) -> int:
 
 
 def _mcd12q2_year(image: ee.Image, year: int, bands: list[str]) -> ee.Image:
+    """Process the requested phenology bands for one year."""
     offset = days_since_epoch(year) - 1  # so 1 January -> day-of-year 1
     parts = []
     for band in bands:
@@ -564,11 +561,7 @@ def _mcd12q2_year(image: ee.Image, year: int, bands: list[str]) -> ee.Image:
         elif band in MODIS_MCD12Q2_SCALES:
             source = source.multiply(MODIS_MCD12Q2_SCALES[band]).toFloat()
         parts.append(source)
-    return (
-        ee.Image.cat(parts)
-        .rename(bands)
-        .set({"year": year, "system:time_start": ee.Date.fromYMD(year, 1, 1).millis()})
-    )
+    return set_year(ee.Image.cat(parts).rename(bands), year)
 
 
 def get_mcd12q2(

@@ -16,6 +16,43 @@ def _clip_and_mask_image(image: ee.Image, geometry: ee.Geometry) -> ee.Image:
     return image.updateMask(aoi_mask).clip(geometry)
 
 
+def _collection_extent(
+    collection_ids: str | list[str],
+    aoi: ee.Geometry,
+    sensor_label: str,
+    **extra: ee.ComputedObject,
+) -> dict[str, int]:
+    """Fetch the AOI collection size, timestamp bounds, and any extra values together."""
+    if isinstance(collection_ids, str):
+        col = ee.ImageCollection(collection_ids).filterBounds(aoi)
+    else:
+        cols = [ee.ImageCollection(c).filterBounds(aoi) for c in collection_ids]
+        col = cols[0]
+        for c in cols[1:]:
+            col = col.merge(c)
+
+    # Evaluating an ee.Dictionary returns a dictionary, even for an empty collection.
+    extent = cast(
+        dict[str, int],
+        ee.Dictionary(
+            {
+                "n": col.size(),
+                "min": col.aggregate_min("system:time_start"),
+                "max": col.aggregate_max("system:time_start"),
+                **extra,
+            }
+        ).getInfo(),
+    )
+    if extent["n"] == 0:
+        raise ValueError(f"No {sensor_label} found for the provided AOI.")
+    return extent
+
+
+def _utc_day(ms: int) -> str:
+    """ISO calendar date (UTC, as ``ee.Date.format``) of epoch milliseconds."""
+    return _dt.datetime.fromtimestamp(ms / 1000, tz=_dt.UTC).date().isoformat()
+
+
 # --------------------------------------------------------------------------- #
 # Date windows                                                                 #
 # --------------------------------------------------------------------------- #
@@ -86,8 +123,7 @@ def get_available_window(
     aoi: ee.Geometry,
     sensor_label: str = "imagery",
 ) -> tuple[ee.Date, ee.Date]:
-    """Get the actual first/last acquisition dates of a collection (or merged
-    collections) over an AOI.
+    """Get the first and last acquisition dates over an AOI.
 
     Args:
         collection_ids: EE collection asset ID string, or list of IDs that are merged before checking.
@@ -100,22 +136,8 @@ def get_available_window(
     Raises:
         ValueError: If no images are found for the given AOI.
     """
-    if isinstance(collection_ids, str):
-        col = ee.ImageCollection(collection_ids).filterBounds(aoi)
-    else:
-        cols = [ee.ImageCollection(c).filterBounds(aoi) for c in collection_ids]
-        col = cols[0]
-        for c in cols[1:]:
-            col = col.merge(c)
-
-    if col.size().getInfo() == 0:
-        raise ValueError(f"No {sensor_label} found for the provided AOI.")
-
-    # getInfo() is typed Optional; in this branch the collection is non-empty so
-    # the aggregates are real numbers — cast for the ee.Date constructor.
-    min_ts = cast(int, col.aggregate_min("system:time_start").getInfo())
-    max_ts = cast(int, col.aggregate_max("system:time_start").getInfo())
-    return ee.Date(min_ts), ee.Date(max_ts)
+    extent = _collection_extent(collection_ids, aoi, sensor_label)
+    return ee.Date(extent["min"]), ee.Date(extent["max"])
 
 
 # --------------------------------------------------------------------------- #
@@ -160,32 +182,32 @@ def validate_collection_date_range(
     end_date: ee.Date,
     sensor_label: str = "imagery",
 ) -> None:
-    """Validate that a requested date window overlaps the available imagery over the
-    AOI.
+    """Validate that a requested date window overlaps the available imagery over the AOI.
+
+    Compare the first allowed start day and last allowed end day by UTC calendar date.
 
     Args:
         collection_id: EE collection asset ID string, or list of IDs that are merged before checking.
         aoi: Area of interest as ee.Geometry used to filter the collection.
-        start_date: Requested start date as ee.Date; must be earlier than end_date.
-        end_date: Requested end date as ee.Date, exclusive (as in filterDate); must be later than start_date and at most the day after the last image.
+        start_date: Requested start as ee.Date, earlier than end_date.
+        end_date: Requested end as ee.Date, exclusive as in filterDate and at most
+            the day after the last image.
         sensor_label: Human-readable sensor name used in error messages (default 'imagery').
 
-    Returns:
-        None. Raises ValueError if the date range is invalid or outside the available data extent.
+    Raises:
+        ValueError: If the range is invalid, outside the available extent, or no images cover the AOI.
     """
-    min_date, max_date = get_available_window(collection_id, aoi, sensor_label)
-
-    # getInfo() is typed Optional; get_available_window already raised if the
-    # collection were empty, so these are real numbers — cast for the comparisons.
-    min_ts = cast(int, min_date.millis().getInfo())
-    max_ts = cast(int, max_date.millis().getInfo())
-    min_str = min_date.format("YYYY-MM-dd").getInfo()
-    max_str = max_date.format("YYYY-MM-dd").getInfo()
-
-    s_ms = cast(int, start_date.millis().getInfo())
-    e_ms = cast(int, end_date.millis().getInfo())
-    s_str = start_date.format("YYYY-MM-dd").getInfo()
-    e_str = end_date.format("YYYY-MM-dd").getInfo()
+    extent = _collection_extent(
+        collection_id,
+        aoi,
+        sensor_label,
+        start=start_date.millis(),
+        end=end_date.millis(),
+    )
+    min_ts, max_ts = extent["min"], extent["max"]
+    s_ms, e_ms = extent["start"], extent["end"]
+    min_str, max_str = _utc_day(min_ts), _utc_day(max_ts)
+    s_str, e_str = _utc_day(s_ms), _utc_day(e_ms)
 
     if s_ms >= e_ms:
         raise ValueError(
@@ -201,19 +223,31 @@ def validate_collection_date_range(
         )
     # By calendar day: products stamp their first image at a time of day (GEDI
     # monthly rasters at 08:00 UTC), so a start on that same day is not "earlier".
-    if cast(str, s_str) < cast(str, min_str):
+    if s_str < min_str:
         raise ValueError(
             f"Invalid start_date: {s_str} is earlier than the first available {sensor_label} date over this AOI ({min_str})."
         )
     # end_date is exclusive (as in filterDate), so "through the last image day" is
     # that day + 1; compare by calendar day.
-    after_last = (
-        _dt.date.fromisoformat(cast(str, max_str)) + _dt.timedelta(days=1)
-    ).isoformat()
-    if cast(str, e_str) > after_last:
+    after_last = (_dt.date.fromisoformat(max_str) + _dt.timedelta(days=1)).isoformat()
+    if e_str > after_last:
         raise ValueError(
             f"Invalid end_date: {e_str} (exclusive) is later than the day after the most recent {sensor_label} date over this AOI ({max_str})."
         )
+
+
+def validate_year_order(start_year: int, end_year: int) -> None:
+    """Validate that the end year is at least the start year.
+
+    Args:
+        start_year: First requested year (inclusive).
+        end_year: Last requested year (inclusive).
+
+    Raises:
+        ValueError: If end_year is earlier than start_year.
+    """
+    if end_year < start_year:
+        raise ValueError(f"end_year ({end_year}) must be >= start_year ({start_year}).")
 
 
 def validate_collection_year_range(
@@ -225,18 +259,15 @@ def validate_collection_year_range(
 ) -> None:
     """Validate a year range against an annual (or sparser) collection's image years.
 
-    Unlike ``validate_collection_date_range``, which compares an exclusive end date
-    with the newest image's ``system:time_start`` (and so rejects the last year of an
-    annual product), this compares calendar years: every year in
-    ``[start_year, end_year]`` must lie within the years of the first and last image
-    over the AOI. Gaps inside the record (e.g. ESA CCI's missing 2008-2009) are not
-    checked.
+    Compare inclusive calendar years over the AOI. The date-range check instead compares an exclusive end date
+    with the newest image's ``system:time_start``, which rejects the last year of an annual product.
 
     Args:
         collection_id: EE collection asset ID.
         aoi: Area of interest as ee.Geometry used to filter the collection.
         start_year: First requested year (inclusive).
-        end_year: Last requested year (inclusive).
+        end_year: Last requested year (inclusive); the full range must lie within the first and last image years,
+            with gaps such as ESA CCI's missing 2008-2009 left unchecked.
         sensor_label: Human-readable name used in error messages.
 
     Returns:
@@ -245,11 +276,10 @@ def validate_collection_year_range(
     Raises:
         ValueError: If end_year < start_year, no images cover the AOI, or the years fall outside the record.
     """
-    if end_year < start_year:
-        raise ValueError(f"end_year ({end_year}) must be >= start_year ({start_year}).")
-    first, last = get_available_window(collection_id, aoi, sensor_label)
-    first_year = cast(int, first.get("year").getInfo())
-    last_year = cast(int, last.get("year").getInfo())
+    validate_year_order(start_year, end_year)
+    extent = _collection_extent(collection_id, aoi, sensor_label)
+    first_year = int(_utc_day(extent["min"])[:4])
+    last_year = int(_utc_day(extent["max"])[:4])
     if start_year < first_year or end_year > last_year:
         raise ValueError(
             f"Years {start_year}-{end_year} fall outside the {sensor_label} record over "
@@ -432,6 +462,23 @@ def linear_to_db(image: ee.Image) -> ee.Image:
     """
     return ee.Image(
         image.log10().multiply(10).copyProperties(image, ["system:time_start"])
+    )
+
+
+def set_year(image: ee.Image, year: int) -> ee.Image:
+    """Set the image year and its 1 January timestamp.
+
+    Args:
+        image: Image to tag.
+        year: Calendar year to assign.
+
+    Returns:
+        Image with year and system:time_start set.
+    """
+    return ee.Image(
+        image.set(
+            {"year": year, "system:time_start": ee.Date.fromYMD(year, 1, 1).millis()}
+        )
     )
 
 

@@ -10,7 +10,7 @@ from eetools.constants import (
     FIRMS_FIRE_BAND,
     REGION_BOUNDS_MAX_ERROR_M,
 )
-from eetools.utils import validate_collection_date_range
+from eetools.utils import validate_collection_date_range, validate_year_order
 
 
 def add_fire_band(
@@ -88,14 +88,12 @@ def firms_counts(
 ) -> ee.FeatureCollection:
     """Count active-fire pixel-days per region and calendar year.
 
-    For each year the daily ``fire`` flags are summed per pixel, then summed over each
-    region with an **unweighted** sum, so a 1 km detection counts once when its pixel
-    centre is in the region (a weighted sum would count fractions of edge pixels).
-    Small regions (a few km) may contain no pixel centre at 1 km; pass the regions'
-    buffered windows if that matters. Export the rows with ``io.export_csv_table``.
+    Sum daily ``fire`` flags per pixel each year, then use an unweighted regional sum to count each detection
+    whose pixel centre lies inside the region (a weighted sum would count fractions of edge pixels).
 
     Args:
-        regions: Polygons to count over.
+        regions: Polygons to count over; use buffered windows if small regions (a few km)
+            may contain no pixel centre at the native 1 km scale.
         start_year: First year (inclusive).
         end_year: Last year (inclusive).
         scale: Reduction scale in metres (required; FIRMS native is ``FIRMS_NATIVE_SCALE_M`` = 1000).
@@ -103,13 +101,12 @@ def firms_counts(
         min_confidence: Minimum detection confidence in % (default 30).
 
     Returns:
-        ee.FeatureCollection of geometry-free rows with ``region_id``, ``year`` and ``fire_count`` (fire pixel-days; 0 when none), one per region x year.
+        ee.FeatureCollection of geometry-free rows with ``region_id``, ``year`` and ``fire_count`` (fire pixel-days; 0 when none), one per region x year, exportable with ``io.export_csv_table``.
 
     Raises:
         ValueError: If end_year < start_year, scale is not positive, min_confidence is outside [0, 100], or the years fall outside the FIRMS record.
     """
-    if end_year < start_year:
-        raise ValueError(f"end_year ({end_year}) must be >= start_year ({start_year}).")
+    validate_year_order(start_year, end_year)
     if scale <= 0:
         raise ValueError(f"scale must be positive, got {scale}.")
     regions = ee.FeatureCollection(regions)

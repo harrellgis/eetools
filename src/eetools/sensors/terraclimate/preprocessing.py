@@ -6,7 +6,7 @@ from eetools.constants import (
     TERRACLIMATE_COLLECTION,
     TERRACLIMATE_SCALES,
 )
-from eetools.utils import validate_collection_date_range
+from eetools.utils import validate_collection_date_range, validate_year_order
 
 
 def scale_terraclimate_image(image: ee.Image) -> ee.Image:
@@ -115,8 +115,7 @@ def get_terraclimate_climatology(
     Raises:
         ValueError: If end_year < start_year.
     """
-    if end_year < start_year:
-        raise ValueError(f"end_year ({end_year}) must be >= start_year ({start_year}).")
+    validate_year_order(start_year, end_year)
     col = ee.ImageCollection(TERRACLIMATE_COLLECTION).filterDate(
         f"{start_year}-01-01", f"{end_year + 1}-01-01"
     )

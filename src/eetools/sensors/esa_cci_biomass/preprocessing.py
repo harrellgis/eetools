@@ -13,6 +13,7 @@ from eetools.constants import (
     ESA_CCI_AGB_DIFF_PAIRS,
     ESA_CCI_AGB_YEARS,
 )
+from eetools.utils import set_year
 
 
 def _check_years(years: Sequence[int]) -> list[int]:
@@ -29,17 +30,14 @@ def _check_years(years: Sequence[int]) -> list[int]:
 
 
 def _agb_year(aoi: ee.Geometry, year: int) -> ee.Image:
+    """Build the float biomass bands for one year."""
     image = ee.Image(
         ee.ImageCollection(ESA_CCI_AGB_COLLECTION)
         .filterDate(f"{year}-01-01", f"{year + 1}-01-01")
         .filterBounds(aoi)
         .first()
     )
-    return (
-        image.select(ESA_CCI_AGB_BANDS)
-        .toFloat()
-        .set({"year": year, "system:time_start": ee.Date.fromYMD(year, 1, 1).millis()})
-    )
+    return set_year(image.select(ESA_CCI_AGB_BANDS).toFloat(), year)
 
 
 def get_esa_cci_agb(

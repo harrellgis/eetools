@@ -16,7 +16,7 @@ from eetools.constants import (
     REGION_BOUNDS_MAX_ERROR_M,
 )
 from eetools.io import export_csv_table, export_table_to_drive, validate_table_dest
-from eetools.utils import validate_collection_date_range
+from eetools.utils import validate_collection_date_range, validate_year_order
 from eetools.zonal import collection_to_region_timeseries
 
 
@@ -150,8 +150,7 @@ def get_chirps_climatology(
     Raises:
         ValueError: If end_year < start_year or the window is outside the data.
     """
-    if end_year < start_year:
-        raise ValueError(f"end_year ({end_year}) must be >= start_year ({start_year}).")
+    validate_year_order(start_year, end_year)
     col = get_chirps_collection(
         aoi, f"{start_year}-01-01", f"{end_year + 1}-01-01", cadence="pentad"
     )
@@ -175,8 +174,7 @@ def get_chirps_monthly_climatology(
     """Mean monthly CHIRPS rainfall over a fixed window: 12 bands ``m01``..``m12``.
 
     For each calendar month the pentads of that month are summed over the whole
-    window and divided by the number of years, so the 12 bands add up to
-    ``get_chirps_climatology`` for the same window. Native ~5.5 km.
+    window and divided by the number of years.
 
     Args:
         aoi: Area of interest as ee.Geometry (used for bounds and date validation).
@@ -184,13 +182,12 @@ def get_chirps_monthly_climatology(
         end_year: Last year (inclusive; default 2020).
 
     Returns:
-        ee.Image with float bands 'm01'..'m12' (mean mm/month), native projection.
+        ee.Image with float bands 'm01'..'m12' (mean mm/month) at native ~5.5 km, summing to ``get_chirps_climatology`` for the same window.
 
     Raises:
         ValueError: If end_year < start_year or the window is outside the data.
     """
-    if end_year < start_year:
-        raise ValueError(f"end_year ({end_year}) must be >= start_year ({start_year}).")
+    validate_year_order(start_year, end_year)
     col = get_chirps_collection(
         aoi, f"{start_year}-01-01", f"{end_year + 1}-01-01", cadence="pentad"
     ).select(CHIRPS_PRECIP_BAND)
@@ -225,8 +222,7 @@ def get_chirps_annual_totals(
     Raises:
         ValueError: If end_year < start_year or the window is outside the data.
     """
-    if end_year < start_year:
-        raise ValueError(f"end_year ({end_year}) must be >= start_year ({start_year}).")
+    validate_year_order(start_year, end_year)
     col = get_chirps_collection(
         aoi, f"{start_year}-01-01", f"{end_year + 1}-01-01", cadence="pentad"
     )

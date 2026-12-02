@@ -29,6 +29,7 @@ from eetools.constants import (
     WOODY_FRACTION_SCALE_M,
 )
 from eetools.sensors.esa.preprocessing import get_land_cover
+from eetools.utils import set_year
 
 # --------------------------------------------------------------------------- #
 # Private helpers                                                              #
@@ -339,9 +340,7 @@ def get_echosat_collection(
         aoi, wanted, mask_water=mask_water, pin_projection=pin_projection
     )
     images = [
-        stack.select([name], ["canopy_height"]).set(
-            {"year": year, "system:time_start": ee.Date.fromYMD(year, 1, 1).millis()}
-        )
+        set_year(stack.select([name], ["canopy_height"]), year)
         for year, name in zip(wanted, echosat_band_names(wanted))
     ]
     return ee.ImageCollection(images)

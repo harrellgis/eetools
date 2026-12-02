@@ -13,7 +13,7 @@ from eetools.constants import (
     GEDI_L4A_MONTHLY_COLLECTION,
     GEDI_L4A_QUALITY_BAND,
 )
-from eetools.utils import validate_collection_date_range
+from eetools.utils import validate_collection_date_range, validate_year_order
 
 
 def mask_gedi_quality(
@@ -148,28 +148,24 @@ def gedi_footprint_counts(
 ) -> ee.FeatureCollection:
     """Count valid GEDI shots per region and calendar year.
 
-    For each year the masked collection's first band is counted per pixel (one
-    shot per pixel per month) and summed over each region with an **unweighted**
-    sum on the collection's own grid, so each shot counts once. Use the native
-    ``GEDI_SCALE_M`` (25 m); a coarser scale would sample rather than count.
-    Export the rows with ``io.export_csv_table``.
+    Count the masked first band per pixel each year (one shot per pixel per month).
+    Sum over each region unweighted on the native grid so each shot counts once.
 
     Args:
         collection: Output of ``get_gedi_l4a_monthly`` / ``get_gedi_l2a_monthly`` (or any masked GEDI collection).
         regions: Polygons to count over.
         start_year: First year (inclusive).
         end_year: Last year (inclusive).
-        scale: Reduction scale in metres (required; use 25).
+        scale: Required reduction scale in metres; use ``GEDI_SCALE_M`` (25 m), as a coarser scale samples shots.
         id_property: Region property written as ``region_id``.
 
     Returns:
-        ee.FeatureCollection of geometry-free rows ``region_id``, ``year``, ``n_footprints`` (0 when none), one per region x year.
+        ee.FeatureCollection of geometry-free rows ``region_id``, ``year``, ``n_footprints`` (0 when none), one per region x year, exportable with ``io.export_csv_table``.
 
     Raises:
         ValueError: If end_year < start_year or scale is not positive.
     """
-    if end_year < start_year:
-        raise ValueError(f"end_year ({end_year}) must be >= start_year ({start_year}).")
+    validate_year_order(start_year, end_year)
     if scale <= 0:
         raise ValueError(f"scale must be positive, got {scale}.")
     collection = ee.ImageCollection(collection)

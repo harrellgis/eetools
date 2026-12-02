@@ -1,64 +1,82 @@
-"""validate_collection_date_range without an EE session (mocked dates)."""
+"""Exercise date and year validation without an Earth Engine session."""
 
-from __future__ import annotations
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 
+from eetools import utils
 
-def _fake_date(ms: int, day: str):
-    from unittest.mock import MagicMock
-
-    d = MagicMock()
-    d.millis.return_value.getInfo.return_value = ms
-    d.format.return_value.getInfo.return_value = day
-    return d
+DAY_MS = 86_400_000
 
 
-def test_validate_collection_date_range_start_on_first_image_day():
-    from unittest.mock import patch
+@pytest.mark.parametrize("start_day", [10, 9])
+def test_validate_collection_date_range_start_on_first_image_day(
+    start_day: int,
+) -> None:
+    extent = {
+        "n": 2,
+        "min": 10 * DAY_MS + 8 * 3_600_000,  # 08:00 UTC
+        "max": 40 * DAY_MS,
+        "start": start_day * DAY_MS,
+        "end": 20 * DAY_MS,
+    }
+    start = SimpleNamespace(millis=lambda: extent["start"])
+    end = SimpleNamespace(millis=lambda: extent["end"])
+    with patch.object(utils, "_collection_extent", return_value=extent):
+        if start_day == 10:
+            utils.validate_collection_date_range("C", "AOI", start, end)
+        else:
+            with pytest.raises(ValueError, match="earlier than the first"):
+                utils.validate_collection_date_range("C", "AOI", start, end)
+
+
+@pytest.mark.parametrize("end_day", [41, 42])
+def test_validate_collection_date_range_end_is_exclusive(end_day: int) -> None:
+    extent = {
+        "n": 2,
+        "min": 10 * DAY_MS,
+        "max": 40 * DAY_MS,
+        "start": 20 * DAY_MS,
+        "end": end_day * DAY_MS,
+    }
+    start = SimpleNamespace(millis=lambda: extent["start"])
+    end = SimpleNamespace(millis=lambda: extent["end"])
+    with patch.object(utils, "_collection_extent", return_value=extent):
+        if end_day == 41:
+            utils.validate_collection_date_range("C", "AOI", start, end)
+        else:
+            with pytest.raises(ValueError, match="later than the day after"):
+                utils.validate_collection_date_range("C", "AOI", start, end)
+
+
+def test_get_available_window_rejects_empty_collection() -> None:
+    with (
+        patch.object(utils.ee, "ImageCollection"),
+        patch.object(utils.ee, "Dictionary") as dictionary,
+    ):
+        dictionary.return_value.getInfo.return_value = {"n": 0}
+        with pytest.raises(ValueError, match=r"^No GEDI found for the provided AOI\.$"):
+            utils.get_available_window("C", "AOI", "GEDI")
+        dictionary.return_value.getInfo.assert_called_once_with()
+
+
+def test_validate_collection_date_range_makes_one_getinfo() -> None:
+    from unittest.mock import MagicMock, patch
 
     from eetools import utils
 
     day = 86_400_000
-    first = _fake_date(10 * day + 8 * 3_600_000, "1970-01-11")  # 08:00 UTC
-    last = _fake_date(40 * day, "1970-02-10")
-    with patch.object(utils, "get_available_window", return_value=(first, last)):
-        # same calendar day as the first image, earlier in the day: accepted
-        utils.validate_collection_date_range(
-            "C",
-            "AOI",
-            _fake_date(10 * day, "1970-01-11"),
-            _fake_date(20 * day, "1970-01-21"),
-        )
-        with pytest.raises(ValueError, match="earlier than the first"):
-            utils.validate_collection_date_range(
-                "C",
-                "AOI",
-                _fake_date(9 * day, "1970-01-10"),
-                _fake_date(20 * day, "1970-01-21"),
-            )
-
-
-def test_validate_collection_date_range_end_is_exclusive():
-    """An end of last image day + 1 (exclusive) covers the record; a later one fails."""
-    from unittest.mock import patch
-
-    from eetools import utils
-
-    day = 86_400_000
-    first = _fake_date(10 * day, "1970-01-11")
-    last = _fake_date(40 * day, "1970-02-10")
-    with patch.object(utils, "get_available_window", return_value=(first, last)):
-        utils.validate_collection_date_range(
-            "C",
-            "AOI",
-            _fake_date(20 * day, "1970-01-21"),
-            _fake_date(41 * day, "1970-02-11"),
-        )
-        with pytest.raises(ValueError, match="later than the day after"):
-            utils.validate_collection_date_range(
-                "C",
-                "AOI",
-                _fake_date(20 * day, "1970-01-21"),
-                _fake_date(42 * day, "1970-02-12"),
-            )
+    info = {
+        "n": 3,
+        "min": 10 * day,
+        "max": 40 * day,
+        "start": 20 * day,
+        "end": 30 * day,
+    }
+    with patch.object(utils, "ee") as ee:
+        ee.Dictionary.return_value.getInfo.return_value = info
+        start, end = MagicMock(), MagicMock()
+        utils.validate_collection_date_range("C", "AOI", start, end)
+    ee.Dictionary.return_value.getInfo.assert_called_once_with()
+    start.millis.return_value.getInfo.assert_not_called()

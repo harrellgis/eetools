@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
-- Sensor mask wrappers are now aliases of `eetools.sensors.masking`. `apply_cld_shdw_mask` gains optional `mask_band`, and the first parameter of `build_{l8,s2,hls}_non_water_mask` is now `collection` (#117).
+- The sensor `apply_water_mask`, `apply_cld_shdw_mask` and `build_landsat_non_water_mask` are now aliases of `eetools.sensors.masking`; `apply_cld_shdw_mask` gains optional `mask_band` (#117).
 - `export_site_collections_to_drive` now defaults `file_suffix` to `None` (filenames `<site>_<date>`).
   Pass `file_suffix="dw_woody_cover"` to keep the previous names (#116).
 - `add_year_shading` and `add_year_markers` now require dates. Labels default to "Dry year" and "Wet year" (markers were "2023 dry year" / "2025 wet year") (#121).

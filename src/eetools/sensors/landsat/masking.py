@@ -1,5 +1,3 @@
-from functools import partial
-
 import ee
 
 from eetools.constants import (
@@ -13,9 +11,28 @@ from eetools.sensors.masking import apply_water_mask as apply_water_mask
 
 apply_cld_shdw_mask = _masking.apply_cloud_mask
 build_landsat_non_water_mask = _masking.build_non_water_mask
-build_l8_non_water_mask = partial(
-    _masking.build_non_water_mask, nir_band=L8_BAND_MAP["nir"]
-)
+
+
+def build_l8_non_water_mask(
+    l8_collection: ee.ImageCollection,
+    mndwi_thresh: float = 0.1,
+    ndvi_thresh: float = 0.2,
+    nir_thresh: float = 0.15,
+) -> ee.Image:
+    """Landsat 8 :func:`eetools.sensors.masking.build_non_water_mask` (NIR from ``L8_BAND_MAP``).
+
+    Args:
+        l8_collection: ee.ImageCollection with MNDWI, NDVI and the NIR band computed.
+        mndwi_thresh: MNDWI above which a pixel is water.
+        ndvi_thresh: NDVI below which a pixel is water.
+        nir_thresh: NIR reflectance below which a pixel is water.
+
+    Returns:
+        ee.Image with a single 'non_water' band (1 = land, 0 = water).
+    """
+    return _masking.build_non_water_mask(
+        l8_collection, L8_BAND_MAP["nir"], mndwi_thresh, ndvi_thresh, nir_thresh
+    )
 
 
 def get_l8_sr_cld_col(

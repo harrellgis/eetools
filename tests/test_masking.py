@@ -1,10 +1,9 @@
 """Tests for the shared sensor-agnostic masking helpers.
 
-The per-sensor masking tests exercise these via delegation; these cover the
-generic API directly (arbitrary NIR band name and mask band name).
+The sensor modules re-export or thinly wrap these; these cover the generic API
+directly (arbitrary NIR band name and mask band name).
 """
 
-from functools import partial
 from types import ModuleType
 
 import pytest
@@ -16,6 +15,10 @@ from eetools.sensors.landsat import masking as landsat
 from eetools.sensors.sentinel import masking as sentinel
 
 
+def test_landsat_non_water_mask_is_shared() -> None:
+    assert landsat.build_landsat_non_water_mask is masking.build_non_water_mask
+
+
 @pytest.mark.parametrize(
     ("sensor", "builder", "nir_band"),
     [
@@ -24,14 +27,15 @@ from eetools.sensors.sentinel import masking as sentinel
         (sentinel, "build_s2_non_water_mask", S2_BAND_MAP["nir"]),
     ],
 )
-def test_sensor_mask_aliases(sensor: ModuleType, builder: str, nir_band: str) -> None:
+def test_sensor_mask_aliases(
+    sensor: ModuleType, builder: str, nir_band: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     assert sensor.apply_water_mask is masking.apply_water_mask
     assert sensor.apply_cld_shdw_mask is masking.apply_cloud_mask
-    assert landsat.build_landsat_non_water_mask is masking.build_non_water_mask
-    build_mask = getattr(sensor, builder)
-    assert isinstance(build_mask, partial)
-    assert build_mask.func is masking.build_non_water_mask
-    assert build_mask.keywords == {"nir_band": nir_band}
+    calls = []
+    monkeypatch.setattr(masking, "build_non_water_mask", lambda *a: calls.append(a))
+    getattr(sensor, builder)("col", 0.3, 0.4, 0.5)
+    assert calls == [("col", nir_band, 0.3, 0.4, 0.5)]
 
 
 @pytest.mark.ee

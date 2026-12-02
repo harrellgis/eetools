@@ -11,8 +11,6 @@ Two pixel cloud masks are available, chosen with ``cloud_mask=``:
 Both write a ``cloudmask`` band (1 = exclude) that ``apply_cld_shdw_mask`` applies.
 """
 
-from functools import partial
-
 import ee
 
 from eetools.constants import (
@@ -40,9 +38,28 @@ from eetools.sensors import masking as _masking
 from eetools.sensors.masking import apply_water_mask as apply_water_mask
 
 apply_cld_shdw_mask = _masking.apply_cloud_mask
-build_s2_non_water_mask = partial(
-    _masking.build_non_water_mask, nir_band=S2_BAND_MAP["nir"]
-)
+
+
+def build_s2_non_water_mask(
+    s2_collection: ee.ImageCollection,
+    mndwi_thresh: float = 0.1,
+    ndvi_thresh: float = 0.2,
+    nir_thresh: float = 0.15,
+) -> ee.Image:
+    """Sentinel-2 :func:`eetools.sensors.masking.build_non_water_mask` (NIR from ``S2_BAND_MAP``).
+
+    Args:
+        s2_collection: ee.ImageCollection with MNDWI, NDVI and the NIR band computed.
+        mndwi_thresh: MNDWI above which a pixel is water.
+        ndvi_thresh: NDVI below which a pixel is water.
+        nir_thresh: NIR reflectance below which a pixel is water.
+
+    Returns:
+        ee.Image with a single 'non_water' band (1 = land, 0 = water).
+    """
+    return _masking.build_non_water_mask(
+        s2_collection, S2_BAND_MAP["nir"], mndwi_thresh, ndvi_thresh, nir_thresh
+    )
 
 
 def mask_edges(image: ee.Image) -> ee.Image:

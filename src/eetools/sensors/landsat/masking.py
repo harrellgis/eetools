@@ -1,24 +1,38 @@
 import ee
 
 from eetools.constants import (
+    L8_BAND_MAP,
     L8_CLOUD_FILTER,
     L8_SR_COLLECTION,
     LANDSAT_C2_CLOUD_FILTER,
 )
 from eetools.sensors import masking as _masking
+from eetools.sensors.masking import apply_water_mask as apply_water_mask
+
+apply_cld_shdw_mask = _masking.apply_cloud_mask
+build_landsat_non_water_mask = _masking.build_non_water_mask
 
 
-def mask_edges(image: ee.Image) -> ee.Image:
-    """Return the image unchanged; included for interface compatibility with the
-    Sentinel workflow.
+def build_l8_non_water_mask(
+    l8_collection: ee.ImageCollection,
+    mndwi_thresh: float = 0.1,
+    ndvi_thresh: float = 0.2,
+    nir_thresh: float = 0.15,
+) -> ee.Image:
+    """Landsat 8 :func:`eetools.sensors.masking.build_non_water_mask` (NIR from ``L8_BAND_MAP``).
 
     Args:
-        image: Landsat 8 ee.Image.
+        l8_collection: ee.ImageCollection with MNDWI, NDVI and the NIR band computed.
+        mndwi_thresh: MNDWI above which a pixel is water.
+        ndvi_thresh: NDVI below which a pixel is water.
+        nir_thresh: NIR reflectance below which a pixel is water.
 
     Returns:
-        ee.Image identical to the input; Landsat 8 C2 L2 does not require the Sentinel-specific edge-mask logic.
+        ee.Image with a single 'non_water' band (1 = land, 0 = water).
     """
-    return image
+    return _masking.build_non_water_mask(
+        l8_collection, L8_BAND_MAP["nir"], mndwi_thresh, ndvi_thresh, nir_thresh
+    )
 
 
 def get_l8_sr_cld_col(
@@ -40,7 +54,6 @@ def get_l8_sr_cld_col(
         .filterBounds(aoi)
         .filterDate(start_date, end_date)
         .filter(ee.Filter.lte("CLOUD_COVER", L8_CLOUD_FILTER))
-        .map(mask_edges)
     )
 
 
@@ -58,19 +71,6 @@ def add_cld_shdw_mask(image: ee.Image) -> ee.Image:
     rad_sat_mask = image.select("QA_RADSAT").neq(0)
     cloudmask = qa_mask.Or(rad_sat_mask).rename("cloudmask")
     return image.addBands(cloudmask)
-
-
-def apply_cld_shdw_mask(image: ee.Image) -> ee.Image:
-    """Apply the inverse of the 'cloudmask' band to mask cloud and shadow pixels from
-    all bands.
-
-    Args:
-        image: Landsat 8 ee.Image with a 'cloudmask' band added by add_cld_shdw_mask.
-
-    Returns:
-        ee.Image with cloud and shadow pixels masked out across all bands.
-    """
-    return _masking.apply_cloud_mask(image)
 
 
 def build_cloudfree_l8sr_col(
@@ -91,45 +91,6 @@ def build_cloudfree_l8sr_col(
         .map(add_cld_shdw_mask)
         .map(apply_cld_shdw_mask)
     )
-
-
-def build_l8_non_water_mask(
-    l8_collection: ee.ImageCollection,
-    mndwi_thresh: float = 0.1,
-    ndvi_thresh: float = 0.2,
-    nir_thresh: float = 0.15,
-) -> ee.Image:
-    """Build a boolean non-water mask from a Landsat 8 collection median composite using spectral thresholds.
-
-    Args:
-        l8_collection: ee.ImageCollection with MNDWI, NDVI, and SR_B5 bands already computed.
-        mndwi_thresh: MNDWI threshold above which a pixel is considered water (default 0.1).
-        ndvi_thresh: NDVI threshold below which a pixel is considered water (default 0.2).
-        nir_thresh: SR_B5 (NIR) reflectance threshold below which a pixel is considered water (default 0.15).
-
-    Returns:
-        ee.Image with a single 'non_water' band where 1 = land and 0 = water.
-    """
-    return _masking.build_non_water_mask(
-        l8_collection,
-        nir_band="SR_B5",
-        mndwi_thresh=mndwi_thresh,
-        ndvi_thresh=ndvi_thresh,
-        nir_thresh=nir_thresh,
-    )
-
-
-def apply_water_mask(image: ee.Image, non_water_mask: ee.Image) -> ee.Image:
-    """Apply a precomputed non-water mask to all bands of an image.
-
-    Args:
-        image: ee.Image to mask.
-        non_water_mask: Single-band ee.Image where 1 = valid land pixel (output of build_l8_non_water_mask).
-
-    Returns:
-        ee.Image with water pixels masked out across all bands.
-    """
-    return _masking.apply_water_mask(image, non_water_mask)
 
 
 def build_cloudfree_landsat_col(
@@ -161,38 +122,6 @@ def build_cloudfree_landsat_col(
         .filterBounds(aoi)
         .filterDate(start_date, end_date)
         .filter(ee.Filter.lte("CLOUD_COVER", cloud_filter))
-        .map(mask_edges)
         .map(add_cld_shdw_mask)
         .map(apply_cld_shdw_mask)
-    )
-
-
-def build_landsat_non_water_mask(
-    collection: ee.ImageCollection,
-    nir_band: str,
-    mndwi_thresh: float = 0.1,
-    ndvi_thresh: float = 0.2,
-    nir_thresh: float = 0.15,
-) -> ee.Image:
-    """Build a boolean non-water mask from a Landsat collection median composite.
-
-    Generic over the Landsat family; pass the sensor's NIR band name ('SR_B5' for L8/L9
-    OLI, 'SR_B4' for L5/L7 TM/ETM+).
-
-    Args:
-        collection: ee.ImageCollection with MNDWI, NDVI, and the named NIR band computed.
-        nir_band: NIR reflectance band name ('SR_B5' for OLI, 'SR_B4' for TM/ETM+).
-        mndwi_thresh: MNDWI threshold above which a pixel is considered water (default 0.1).
-        ndvi_thresh: NDVI threshold below which a pixel is considered water (default 0.2).
-        nir_thresh: NIR reflectance threshold below which a pixel is considered water (default 0.15).
-
-    Returns:
-        ee.Image with a single 'non_water' band where 1 = land and 0 = water.
-    """
-    return _masking.build_non_water_mask(
-        collection,
-        nir_band=nir_band,
-        mndwi_thresh=mndwi_thresh,
-        ndvi_thresh=ndvi_thresh,
-        nir_thresh=nir_thresh,
     )

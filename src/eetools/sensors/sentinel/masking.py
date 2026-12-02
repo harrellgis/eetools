@@ -25,6 +25,7 @@ from eetools.constants import (
     ERODE_RADIUS_M,
     MORPH_SCALE_M,
     NIR_DRK_THRESH,
+    S2_BAND_MAP,
     S2_CLOUD_MASK_METHODS,
     S2_CLOUD_PROB_COLLECTION,
     S2_CLOUD_SCORE_PLUS_COLLECTION,
@@ -34,6 +35,31 @@ from eetools.constants import (
     S2_SR_COLLECTION,
 )
 from eetools.sensors import masking as _masking
+from eetools.sensors.masking import apply_water_mask as apply_water_mask
+
+apply_cld_shdw_mask = _masking.apply_cloud_mask
+
+
+def build_s2_non_water_mask(
+    s2_collection: ee.ImageCollection,
+    mndwi_thresh: float = 0.1,
+    ndvi_thresh: float = 0.2,
+    nir_thresh: float = 0.15,
+) -> ee.Image:
+    """Sentinel-2 :func:`eetools.sensors.masking.build_non_water_mask` (NIR from ``S2_BAND_MAP``).
+
+    Args:
+        s2_collection: ee.ImageCollection with MNDWI, NDVI and the NIR band computed.
+        mndwi_thresh: MNDWI above which a pixel is water.
+        ndvi_thresh: NDVI below which a pixel is water.
+        nir_thresh: NIR reflectance below which a pixel is water.
+
+    Returns:
+        ee.Image with a single 'non_water' band (1 = land, 0 = water).
+    """
+    return _masking.build_non_water_mask(
+        s2_collection, S2_BAND_MAP["nir"], mndwi_thresh, ndvi_thresh, nir_thresh
+    )
 
 
 def mask_edges(image: ee.Image) -> ee.Image:
@@ -261,19 +287,6 @@ def add_cld_shdw_mask(image: ee.Image) -> ee.Image:
     return image.addBands(opened.rename("cloudmask"))
 
 
-def apply_cld_shdw_mask(image: ee.Image) -> ee.Image:
-    """Apply the inverse of the 'cloudmask' band to mask cloud and shadow pixels from
-    all bands.
-
-    Args:
-        image: ee.Image with a 'cloudmask' band added by add_cld_shdw_mask or add_cs_plus_mask.
-
-    Returns:
-        ee.Image with cloud and shadow pixels masked out across all bands.
-    """
-    return _masking.apply_cloud_mask(image)
-
-
 def build_cloudfree_s2sr_col(
     aoi: ee.Geometry,
     start_date: ee.Date,
@@ -312,42 +325,3 @@ def build_cloudfree_s2sr_col(
         .map(lambda img: add_cs_plus_mask(img, band=cs_band, threshold=cs_threshold))
         .map(apply_cld_shdw_mask)
     )
-
-
-def build_s2_non_water_mask(
-    s2_collection: ee.ImageCollection,
-    mndwi_thresh: float = 0.1,
-    ndvi_thresh: float = 0.2,
-    nir_thresh: float = 0.15,
-) -> ee.Image:
-    """Build a boolean non-water mask from a Sentinel-2 collection median composite using spectral thresholds.
-
-    Args:
-        s2_collection: ee.ImageCollection with MNDWI, NDVI, and B8 bands already computed.
-        mndwi_thresh: MNDWI threshold above which a pixel is considered water (default 0.1).
-        ndvi_thresh: NDVI threshold below which a pixel is considered water (default 0.2).
-        nir_thresh: B8 reflectance threshold below which a pixel is considered water (default 0.15).
-
-    Returns:
-        ee.Image with a single 'non_water' band where 1 = land and 0 = water.
-    """
-    return _masking.build_non_water_mask(
-        s2_collection,
-        nir_band="B8",
-        mndwi_thresh=mndwi_thresh,
-        ndvi_thresh=ndvi_thresh,
-        nir_thresh=nir_thresh,
-    )
-
-
-def apply_water_mask(image: ee.Image, non_water_mask: ee.Image) -> ee.Image:
-    """Apply a precomputed non-water mask to all bands of an image.
-
-    Args:
-        image: ee.Image to mask.
-        non_water_mask: Single-band ee.Image where 1 = valid land pixel (output of build_s2_non_water_mask).
-
-    Returns:
-        ee.Image with water pixels masked out across all bands.
-    """
-    return _masking.apply_water_mask(image, non_water_mask)

@@ -500,7 +500,6 @@ def upload_shapefile_to_asset(
 
 _DESCRIPTION_DISALLOWED = re.compile(f"[^{EE_DESCRIPTION_ALLOWED_CHARS}]")
 _PREFIX_DISALLOWED = re.compile(f"[^{GCS_PREFIX_ALLOWED_CHARS}]")
-_FETCH_BACKENDS = ("gcs_batch",)
 
 
 def sanitize_file_name_prefix(prefix: str) -> str:
@@ -863,32 +862,6 @@ def export_csv_table(
         task.start()
         logger.info("Export started: Drive %s/%s.csv", prefix, name)
     return task
-
-
-def fetch_stack(
-    region: ee.Geometry,
-    image: ee.Image,
-    *,
-    backend: Literal["gcs_batch"] = "gcs_batch",
-    **kwargs: Any,
-) -> ee.batch.Task | None:
-    """Materialise an image stack over a region through the selected back-end.
-
-    Args:
-        region: Area over which to materialise the stack.
-        image: Stack of bands to materialise.
-        backend: Only ``"gcs_batch"`` is supported.
-        **kwargs: Options for ``export_image_to_gcs``, e.g. ``bucket``, ``file_name_prefix``, ``crs`` and ``crs_transform``.
-
-    Returns:
-        The GCS export task, or None when skipped.
-
-    Raises:
-        ValueError: If the back-end is unsupported.
-    """
-    if backend == "gcs_batch":
-        return export_image_to_gcs(image, region, **kwargs)
-    raise ValueError(f"backend must be one of {_FETCH_BACKENDS}, got {backend!r}.")
 
 
 # --------------------------------------------------------------------------- #

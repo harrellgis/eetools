@@ -709,17 +709,6 @@ def test_snapped_transform_rejects_non_positive_scale(mock_ee):
         io.snapped_transform("REGION", "EPSG:32737", 0)
 
 
-def test_fetch_stack_dispatches_to_gcs_batch(mock_ee):
-    with patch.object(io, "export_image_to_gcs", return_value="TASK") as export:
-        result = io.fetch_stack("R", "IMG", bucket="b", file_name_prefix="p", scale=10)
-    assert result == "TASK"
-    export.assert_called_once_with(
-        "IMG", "R", bucket="b", file_name_prefix="p", scale=10
-    )
-    with pytest.raises(ValueError, match="backend"):
-        io.fetch_stack("R", "IMG", backend="compute_pixels")
-
-
 @pytest.mark.ee
 def test_snapped_transform_live_grid_origin(ee_session):
     import ee as real_ee

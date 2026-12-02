@@ -3,9 +3,8 @@ import ee
 from eetools.constants import (
     L5_SR_COLLECTION,
     L7_SR_COLLECTION,
-    L8_ADD_OFFSET,
     L8_BAND_MAP,
-    L8_SCALE_FACTOR,
+    L8_BANDS,
     L8_SR_COLLECTION,
     L9_BAND_MAP,
     L9_BANDS,
@@ -19,9 +18,7 @@ from eetools.constants import (
 from eetools.sensors.indices import calc_indices, select_base_bands
 from eetools.sensors.landsat.masking import (
     apply_water_mask,
-    build_cloudfree_l8sr_col,
     build_cloudfree_landsat_col,
-    build_l8_non_water_mask,
     build_landsat_non_water_mask,
 )
 from eetools.sensors.masking import validate_water_mask_selection
@@ -67,17 +64,8 @@ def process_l8_image(
     Returns:
         ee.Image with calibrated reflectance bands and appended index bands, preserving system:time_start and ``LANDSAT_SCENE_PROPERTIES``.
     """
-    source = image
-    image = select_base_bands(
-        source,
-        input_bands=["SR_B2", "SR_B3", "SR_B4", "SR_B5", "SR_B6", "SR_B7"],
-    )
-    image = image.multiply(L8_SCALE_FACTOR).add(L8_ADD_OFFSET)
-    image = calc_indices(
-        image=image, band_map=L8_BAND_MAP, indices=indices, domains=domains
-    )
-    return image.copyProperties(
-        source, ["system:time_start", *LANDSAT_SCENE_PROPERTIES]
+    return process_landsat_image(
+        image, L8_BANDS, L8_BAND_MAP, indices=indices, domains=domains
     )
 
 
@@ -105,24 +93,22 @@ def get_l8_sr_collection(
     Raises:
         ValueError: if apply_water_masking is True but the index selection omits NDVI or MNDWI.
     """
-    validate_l8_sr_date_range(aoi, start_date, end_date)
-    if apply_water_masking:
-        validate_water_mask_selection(L8_BAND_MAP, indices, domains)
-
-    l8_cloudfree = build_cloudfree_l8sr_col(aoi, start_date, end_date)
-    l8_processed = l8_cloudfree.map(
-        lambda img: process_l8_image(img, indices=indices, domains=domains)
+    return get_landsat_sr_collection(
+        aoi,
+        start_date,
+        end_date,
+        collection_id=L8_SR_COLLECTION,
+        source_bands=L8_BANDS,
+        band_map=L8_BAND_MAP,
+        sensor_label="Landsat 8 SR imagery",
+        apply_water_masking=apply_water_masking,
+        indices=indices,
+        domains=domains,
     )
-
-    if not apply_water_masking:
-        return l8_processed
-
-    non_water_mask = build_l8_non_water_mask(l8_processed)
-    return l8_processed.map(lambda img: apply_water_mask(img, non_water_mask))
 
 
 # --------------------------------------------------------------------------- #
-# Generic Landsat C2 L2 core (shared by Landsat 5 / 7 / 9)
+# Generic Landsat C2 L2 core (shared by Landsat 5 / 7 / 8 / 9)
 # --------------------------------------------------------------------------- #
 def process_landsat_image(
     image: ee.Image,

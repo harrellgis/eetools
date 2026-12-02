@@ -34,7 +34,11 @@ from eetools.constants import (
     PALSAR2_SCANSAR_REDUCERS,
     PALSAR2_YEARLY_COLLECTION,
 )
-from eetools.utils import validate_collection_date_range, validate_collection_year_range
+from eetools.utils import (
+    validate_collection_date_range,
+    validate_collection_year_range,
+    validate_season_months,
+)
 
 _UNIT_PROPERTY = "backscatter_unit"
 
@@ -254,21 +258,6 @@ def get_palsar2_scansar(
     )
 
 
-def _check_months(months: tuple[int, int]) -> tuple[int, int]:
-    """Validate an inclusive (start_month, end_month) window inside one year."""
-    if len(months) != 2:
-        raise ValueError(f"months must be (start_month, end_month), got {months}.")
-    m0, m1 = int(months[0]), int(months[1])
-    if not (1 <= m0 <= 12 and 1 <= m1 <= 12):
-        raise ValueError(f"months must be in 1-12, got {months}.")
-    if m0 > m1:
-        raise ValueError(
-            f"months {months} crosses the year end. Seasons stay inside one "
-            "calendar year; split a cross-year window into two composites."
-        )
-    return m0, m1
-
-
 def palsar2_scansar_composite(
     collection: ee.ImageCollection,
     year: int,
@@ -277,18 +266,10 @@ def palsar2_scansar_composite(
     polarizations: Sequence[str] = PALSAR2_SCANSAR_DEFAULT_POLS,
     reducer: str = "median",
 ) -> ee.Image:
-    """One seasonal ScanSAR composite: scenes of ``months`` in ``year``.
+    """Build a seasonal ScanSAR composite for one year.
 
-    Each polarisation is reduced per pixel in **linear power** and converted back to
-    dB, so two scenes at -10 and -20 dB give about -12.6 dB (median or mean of two),
-    not -15 dB. Seasons never cross the year end.
-
-    ``scene_count`` is the number of valid scenes per pixel, the analogue of S2's
-    ``clear_count``. It is 0 where no scene falls in the window, and those pixels
-    stay masked in the backscatter bands. Where adjacent frames of one pass overlap,
-    the seam pixels count that acquisition twice. ``lin_mean`` is the mean local
-    incidence angle of the scenes used. The default projection is pinned to the
-    first scene, so ``reduceResolution`` works, as in ``get_palsar2_yearly``.
+    Reduce each polarisation per pixel in linear power and convert back to dB.
+    For two scenes at -10 and -20 dB, the median or mean is about -12.6 dB rather than -15 dB.
 
     Args:
         collection: Output of ``get_palsar2_scansar``, in dB or linear (read from each image's ``backscatter_unit``; anything other than 'linear' is treated as dB).
@@ -298,13 +279,13 @@ def palsar2_scansar_composite(
         reducer: 'median' (default) or 'mean'.
 
     Returns:
-        ee.Image with float dB polarisation bands, ``lin_mean`` (degrees) and int ``scene_count``. Properties: ``year``, ``start_month``, ``end_month``, ``reducer``, ``n_scenes`` (scenes in the window), ``backscatter_unit`` ('dB') and ``system:time_start`` (first day of ``start_month``).
+        ee.Image with float dB polarisation bands, ``lin_mean`` (mean local incidence angle in degrees) and int ``scene_count`` (valid scenes per pixel, like S2 clear_count). Count is zero and backscatter masked where no scene falls in the window. Overlapping adjacent frames of one pass count that acquisition twice at the seam. The first scene sets the default projection so ``reduceResolution`` works, as in ``get_palsar2_yearly``. Properties: ``year``, ``start_month``, ``end_month``, ``reducer``, ``n_scenes`` (scenes in the window), ``backscatter_unit`` ('dB') and ``system:time_start`` (first day of ``start_month``).
 
     Raises:
         ValueError: If ``months`` is invalid or crosses the year end, ``reducer`` is unknown, or ``polarizations`` is invalid.
     """
     pols = _check_polarizations(polarizations)
-    m0, m1 = _check_months(months)
+    m0, m1 = validate_season_months(months)
     if reducer not in PALSAR2_SCANSAR_REDUCERS:
         raise ValueError(
             f"Unknown reducer '{reducer}'. Expected one of "

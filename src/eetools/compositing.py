@@ -13,6 +13,7 @@ from eetools.constants import (
     OBS_DOY_BANDS,
     OBS_GAP_BAND,
 )
+from eetools.utils import get_season_window, validate_season_months
 
 # --------------------------------------------------------------------------- #
 # Private helpers                                                              #
@@ -581,50 +582,31 @@ def build_seasonal_composites(
     add_clear_count: bool = False,
     qa_layers: Sequence[str] = (),
 ) -> ee.ImageCollection:
-    """Build per-year seasonal composites by filtering each year's collection to a
-    fixed window of consecutive months.
+    """Build per-year composites over a fixed window of consecutive months.
 
-    For each year in [start_year, end_year] the collection is filtered to the
-    months [season_months[0], season_months[1]] (inclusive) and reduced with
-    composite_stat. Years that contain no images in the season window are
-    excluded from the output (the ImageCollection contains no null entries).
+    Filter each year to the season window and reduce it with composite_stat.
+    Omit years without imagery in the window.
 
     Args:
-        collection: ee.ImageCollection to composite.
-        bands: List of band names to select before compositing.
+        collection: Images to composite.
+        bands: Bands to select before compositing.
         start_year: First year to process, inclusive.
         end_year: Last year to process, inclusive.
-        season_months: (start_month, end_month) as 1-based integers (e.g. (3, 5)
-            for March through May, inclusive).  Both months must fall within the
-            same calendar year; cross-year seasons (e.g. Nov–Jan) are not
-            supported.
-        season_name: Label stored as the 'season' property on each output image
-            (e.g. 'wet', 'dry').
-        composite_stat: Statistic used to combine images; one of 'mean',
-            'median', or 'sum' (default 'median').
-        add_clear_count: Add a uint16 'clear_count' band per composite: the
-            number of unmasked observations of the first band in ``bands`` per
-            pixel in that season window. Same as ``"clear_count"`` in ``qa_layers``.
-        qa_layers: Per-pixel QA layers per composite (see
-            :func:`build_period_stack`): ``"clear_count"``, ``"doy"`` (calendar day
-            of year) and ``"gap"`` (bounded by the season window).
+        season_months: Inclusive 1-based (start, end) months in the same calendar year (e.g. (3, 5) for March through May).
+        season_name: Label stored as the 'season' property (e.g. 'wet', 'dry').
+        composite_stat: 'mean', 'median' (default), or 'sum'.
+        add_clear_count: Include uint16 'clear_count', the per-pixel count of unmasked observations of the first band in the season, equivalent to requesting 'clear_count' in qa_layers.
+        qa_layers: Per-pixel layers from :func:`build_period_stack`: 'clear_count', 'doy' (calendar day of year), and 'gap' (bounded by the season window).
 
     Returns:
-        ee.ImageCollection of per-year composites, one per year with imagery in
-        the season window, each carrying system:time_start, year, season,
-        season_months, image_count, and composite_stat properties.
+        An ImageCollection carrying system:time_start, year, season, season_months, image_count, and composite_stat on each composite.
 
     Raises:
-        ValueError: If composite_stat is not 'mean', 'median', or 'sum', or if
-            season_months is not a valid (start, end) pair with 1 ≤ start ≤ end ≤ 12.
+        ValueError: If composite_stat is unknown or season_months is not a pair with 1 ≤ start ≤ end ≤ 12.
     """
     _validate_composite_stat(composite_stat)
     layers = _resolve_qa_layers(add_clear_count, qa_layers)
-    start_month, end_month = season_months
-    if not (1 <= start_month <= end_month <= 12):
-        raise ValueError(
-            f"season_months must satisfy 1 <= start <= end <= 12; got {season_months}"
-        )
+    start_month, end_month = validate_season_months(season_months, "season_months")
 
     season_label = f"{start_month}-{end_month}"
     col = ee.ImageCollection(collection).select(bands)
@@ -632,8 +614,7 @@ def build_seasonal_composites(
 
     def _make_composite(year: ee.Number) -> ee.Image:
         year = ee.Number(year)
-        window_start = ee.Date.fromYMD(year, start_month, 1)
-        window_end = ee.Date.fromYMD(year, end_month, 1).advance(1, "month")
+        window_start, window_end = get_season_window(year, start_month, end_month)
         subset = col.filterDate(window_start, window_end)
         image_count = subset.size()
         composite = _composite(

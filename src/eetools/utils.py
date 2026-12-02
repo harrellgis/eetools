@@ -1,4 +1,5 @@
 import datetime as _dt
+from collections.abc import Sequence
 from typing import cast
 
 import ee
@@ -18,6 +19,25 @@ def _clip_and_mask_image(image: ee.Image, geometry: ee.Geometry) -> ee.Image:
 # --------------------------------------------------------------------------- #
 # Date windows                                                                 #
 # --------------------------------------------------------------------------- #
+
+
+def get_season_window(
+    year: int | ee.Number, start_month: int, end_month: int
+) -> tuple[ee.Date, ee.Date]:
+    """Build a date window for a season within one calendar year.
+
+    Args:
+        year: Calendar year of the season.
+        start_month: First month of the season, from 1 to 12.
+        end_month: Last month of the season, from 1 to 12.
+
+    Returns:
+        The first day of the start month and the exclusive end date after the last month.
+    """
+    return (
+        ee.Date.fromYMD(year, start_month, 1),
+        ee.Date.fromYMD(year, end_month, 1).advance(1, "month"),
+    )
 
 
 def get_date_window(
@@ -101,6 +121,34 @@ def get_available_window(
 # --------------------------------------------------------------------------- #
 # Validation                                                                   #
 # --------------------------------------------------------------------------- #
+
+
+def validate_season_months(
+    months: Sequence[int], name: str = "months"
+) -> tuple[int, int]:
+    """Validate an inclusive month window within a calendar year.
+
+    Args:
+        months: Start and end months in calendar order, from 1 to 12.
+        name: Argument name to include in validation errors.
+
+    Returns:
+        The start and end months as integers.
+
+    Raises:
+        ValueError: If the pair has the wrong length, is out of range, or crosses the year end.
+    """
+    if len(months) != 2:
+        raise ValueError(f"{name} must be (start_month, end_month), got {months}.")
+    m0, m1 = int(months[0]), int(months[1])
+    if not (1 <= m0 <= 12 and 1 <= m1 <= 12):
+        raise ValueError(f"{name} must be in 1-12, got {months}.")
+    if m0 > m1:
+        raise ValueError(
+            f"{name} {months} crosses the year end. Seasons stay inside one "
+            "calendar year; split a cross-year window into two composites."
+        )
+    return m0, m1
 
 
 def validate_collection_date_range(

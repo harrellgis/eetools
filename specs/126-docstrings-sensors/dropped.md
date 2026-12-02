@@ -114,3 +114,6 @@
 - `src/eetools/sensors/wdpa/preprocessing.py:export_wdpa_in_aoi_to_drive` Convenience wrapper over get_wdpa_in_aoi + eetools.io.export_table_to_drive: it builds the AOI-filtered protected-area collection, starts a Drive table-export task, and returns the collection.
 - `src/eetools/sensors/wdpa/preprocessing.py:export_wdpa_to_drive` Convenience wrapper over get_wdpa_collection + eetools.io.export_table_to_drive.
 - `src/eetools/sensors/wdpa/preprocessing.py:export_wdpa_to_drive` At least one of ``country`` or ``identifier`` must be given — exporting the full global WDPA (>200k features) is refused to avoid an accidental enormous export.
+
+## Review round (Claude)
+- `woody_fraction_from_chm`: "export_composites_per_site scales fractions to int16" (covered by export_composites_per_site's own scale_factor doc).

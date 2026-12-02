@@ -82,7 +82,7 @@ def get_canopy_height(
     asset: str | None = None,
 ) -> ee.Image:
     """Load a canopy height baseline in metres.
-    Each CHM is a static baseline. Use get_echosat() for change within a consistent annual series.
+    Each CHM is a static baseline: never difference it against another epoch or product (ECHOSAT years only against each other).
     Inspecting a custom asset costs one ee.data.getAsset call.
 
     Args:
@@ -329,7 +329,7 @@ def woody_fraction_from_chm(
 ) -> ee.Image:
     """Calculate the area-weighted fraction of valid canopy at or above each height threshold.
     Reproject at the end of the pipeline and export with the same crs_transform.
-    Use chm_valid_frac to screen sparse coverage. export_composites_per_site scales fractions to int16.
+    A static baseline: never difference against another epoch or product. Screen sparse coverage with chm_valid_frac.
 
     Args:
         chm: Fine single-band height in metres with a fixed projection (pin mosaics with
@@ -343,7 +343,7 @@ def woody_fraction_from_chm(
             if EE reports "Too many input pixels per output pixel" (1 m to 10 m needs 100).
 
     Returns:
-        Float32 fractions (0–1), 'woody_frac_h<label>' (e.g. h2p5 for 2.5 m) then 'chm_valid_frac' for valid coverage.
+        Float32 0–1 bands 'woody_frac_h<label>' (e.g. h2p5; share of the *valid* CHM area at or above the height) then 'chm_valid_frac' (valid share of the whole pixel).
 
     Raises:
         ValueError: If heights_m is empty or has non-positive or duplicate heights, crs_transform

@@ -14,7 +14,7 @@ def get_copernicus_dem(aoi: ee.Geometry | None = None) -> ee.Image:
         aoi: Boundary to clip to, or None for the full extent.
 
     Returns:
-        Source 'DEM' renamed to 'elevation' in metres above the EGM2008 geoid at the native 30 m projection.
+        'elevation' (metres above the EGM2008 geoid), pinned to the native 30 m projection so slope and aspect run at 30 m.
     """
     collection = ee.ImageCollection(COPERNICUS_DEM_COLLECTION)
     native_projection = collection.first().projection()

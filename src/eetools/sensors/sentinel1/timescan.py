@@ -54,7 +54,7 @@ def add_polarization_ratios(image: ee.Image) -> ee.Image:
 def build_s1_timescan(collection: ee.ImageCollection) -> ee.Image:
     """Summarize Sentinel-1 VV and VH backscatter over time.
     Reduce VV, VH (in dB), VVVH_ratio and VVVH_ND_ratio (see add_polarization_ratios) by min, max, mean, population stdDev and median.
-    Append VV_median_VH_median_nat (VV minus VH medians in dB), VV_median_VH_median_db (their quotient), VV_CV and VH_CV (stdDev/mean in linear power), and NDCV ((VV_CV - VH_CV) / (VV_CV + VH_CV)).
+    Append VV_median_VH_median_nat (VV minus VH medians in dB), VV_median_VH_median_db (VV_median / VH_median, dB), VV_CV and VH_CV (stdDev/mean in linear power), and NDCV ((VV_CV - VH_CV) / (VV_CV + VH_CV)).
 
     Args:
         collection: Edge-masked, speckle-filtered VV and VH in dB from get_s1_grd_collection, filtered to

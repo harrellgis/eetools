@@ -65,7 +65,7 @@ def get_esa_cci_agb_change(
 ) -> ee.Image:
     """Calculate above-ground biomass change and attach the published uncertainty.
     Use only ESA_CCI_AGB_DIFF_PAIRS: consecutive years in 2015–2022, 2007–2010 and 2010–2020.
-    Uncertainty bands come from ESA_CCI_AGB_DIFF (AGB_DIFF_SD and AGB_DIFF_QF).
+    'agb_change' is later minus earlier main AGB map; its SD and QF come from ESA_CCI_AGB_DIFF (other pairs lack them).
 
     Args:
         aoi: Area used to filter both collections.

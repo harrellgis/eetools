@@ -315,7 +315,7 @@ def calc_texture(
     crs: str | None = None,
 ) -> ee.Image:
     """Compute GLCM and first-order texture at one or more ground window sizes.
-    Use a same-season vegetation-index composite for vegetation heterogeneity (EVI, or NDVI in haze).
+    For vegetation heterogeneity texture a same-season index composite (EVI, or NDVI in haze), not a single reflectance band.
     Buffer the AOI by at least the window half-width, compute texture, then clip.
 
     Args:
@@ -326,12 +326,12 @@ def calc_texture(
         scale_m: Pixel size in metres used to size the window; export or sample at this scale when unpinned.
         glcm_metrics: GLCM suffixes, default ('idm', 'ent'); pass an empty selection to skip GLCM.
         first_order: Statistics from ('mean', 'sd', 'ent1'); None requests no first-order bands.
-        mask: Applied before texture, excluding masked pixels from the GLCM; fewer pairs bias values near mask edges.
+        mask: Applied before texture (e.g. roads, built-up, water); fewer GLCM pairs bias values near mask edges.
             Apply mask.focalMin(radius, "square", "pixels") to the result to remove those edge pixels.
         value_ranges: Per-band (lo, hi) quantization overrides.
         levels: Gray level count, default 256.
         pin_scale: True reprojects only the output to crs at scale_m, preserving ground extent for display
-            and for reduceRegion or sampling at other scales; False uses the request grid.
+            and for reduceRegion or sampling at other scales (about 55% more EECU at 10 m); False uses the request grid.
         crs: Output CRS when pinning; None uses the first band's CRS. Specify for composites (default EPSG:4326).
 
     Returns:
@@ -394,7 +394,7 @@ def calc_texture(
 def add_texture_to_collection(
     collection: ee.ImageCollection, **calc_texture_kwargs
 ) -> ee.ImageCollection:
-    """Append calc_texture bands to every image of a composite collection.
+    """Append calc_texture bands to every image of a composite collection, never a scene-level collection.
 
     Args:
         collection: Per-period composites from build_period_composites, such as peak-greenness or same-season composites.

@@ -7,7 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `utils.db_to_linear` and `utils.linear_to_db` preserve band names and acquisition time. `sentinel1.timescan.db_to_linear` re-exports the shared helper (#119).
+- `palsar2_scansar_composite(..., linear=True)` returns backscatter in linear power (closes #74).
+- `utils.validate_season_months` and `utils.get_season_window` (#119).
+
 ### Changed
+- `build_seasonal_composites` and `build_seasonal_s1_timescan` use PALSAR's season-month error wording and reject pairs with lengths other than two. HLS, DSWx and season internals now share implementations without changing valid outputs (#119).
 - The sensor `apply_water_mask`, `apply_cld_shdw_mask` and `build_landsat_non_water_mask` are now aliases of `eetools.sensors.masking`; `apply_cld_shdw_mask` gains optional `mask_band` (#117).
 - `export_site_collections_to_drive` now defaults `file_suffix` to `None` (filenames `<site>_<date>`).
   Pass `file_suffix="dw_woody_cover"` to keep the previous names (#116).

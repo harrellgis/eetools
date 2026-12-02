@@ -406,6 +406,33 @@ def get_image_min_max(
 # --------------------------------------------------------------------------- #
 
 
+def db_to_linear(image: ee.Image) -> ee.Image:
+    """Convert backscatter from decibels to linear power (10^(dB/10)).
+
+    Args:
+        image: ee.Image of backscatter bands in dB (e.g. VV, VH).
+
+    Returns:
+        ee.Image of the same bands in linear power, with band names and system:time_start preserved.
+    """
+    linear = ee.Image.constant(10).pow(image.divide(10)).rename(image.bandNames())
+    return ee.Image(linear.copyProperties(image, ["system:time_start"]))
+
+
+def linear_to_db(image: ee.Image) -> ee.Image:
+    """Convert linear backscatter power to decibels (10 * log10(power)).
+
+    Args:
+        image: Image of backscatter bands in linear power.
+
+    Returns:
+        Image in dB with band names and system:time_start preserved.
+    """
+    return ee.Image(
+        image.log10().multiply(10).copyProperties(image, ["system:time_start"])
+    )
+
+
 def add_year_month(image: ee.Image) -> ee.Image:
     """Add 'year' and 'month' integer properties to an image derived from its
     system:time_start.

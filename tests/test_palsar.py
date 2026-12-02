@@ -203,6 +203,12 @@ def test_scansar_composite_averages_in_linear_power(ee_session, first_value, lin
     assert out.get("n_scenes").getInfo() == 2
     assert out.get("backscatter_unit").getInfo() == "dB"
 
+    power = palsar.palsar2_scansar_composite(
+        scenes, 2025, (6, 9), reducer="mean", linear=True
+    )
+    assert first_value(power, "HV") == pytest.approx((0.1 + 0.01) / 2, rel=1e-3)
+    assert power.get("backscatter_unit").getInfo() == "linear"
+
 
 @pytest.mark.ee
 @pytest.mark.parametrize("linear", [False, True])

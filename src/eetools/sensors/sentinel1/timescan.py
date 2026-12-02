@@ -5,6 +5,7 @@ from eetools.constants import (
     S1_TIMESCAN_INPUT_BANDS,
     S1_TIMESCAN_STATS,
 )
+from eetools.utils import db_to_linear as db_to_linear
 from eetools.utils import get_season_window, validate_season_months
 
 # --------------------------------------------------------------------------- #
@@ -24,19 +25,6 @@ def _timescan_reducer() -> ee.Reducer:
 # --------------------------------------------------------------------------- #
 # Backscatter conversions                                                      #
 # --------------------------------------------------------------------------- #
-
-
-def db_to_linear(image: ee.Image) -> ee.Image:
-    """Convert Sentinel-1 backscatter from decibels to linear power (10^(dB/10)).
-
-    Args:
-        image: ee.Image of backscatter bands in dB (e.g. VV, VH).
-
-    Returns:
-        ee.Image of the same bands in linear power, with band names and system:time_start preserved.
-    """
-    linear = ee.Image.constant(10).pow(image.divide(10)).rename(image.bandNames())
-    return ee.Image(linear.copyProperties(image, ["system:time_start"]))
 
 
 def add_polarization_ratios(image: ee.Image) -> ee.Image:

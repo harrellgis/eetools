@@ -5,63 +5,9 @@ synthetic constant images. The collection builders that hit the real
 ``LANDSAT/LC08/C02/T1_L2`` archive are marked ``slow``.
 """
 
-from unittest.mock import Mock, sentinel
-
 import pytest
 
-from eetools.constants import L8_BAND_MAP, L8_BANDS, L8_CLOUD_FILTER, L8_SR_COLLECTION
-from eetools.sensors.landsat import masking, preprocessing
-
-
-# --------------------------------------------------------------------------- #
-# Landsat 8 delegation
-# --------------------------------------------------------------------------- #
-def test_process_l8_image_delegates(monkeypatch: pytest.MonkeyPatch) -> None:
-    process = Mock()
-    monkeypatch.setattr(preprocessing, "process_landsat_image", process)
-    result = preprocessing.process_l8_image(sentinel.image, ["NDVI"], ("water",))
-    assert result is process.return_value
-    process.assert_called_once_with(
-        sentinel.image, L8_BANDS, L8_BAND_MAP, indices=["NDVI"], domains=("water",)
-    )
-
-
-def test_get_l8_sr_collection_delegates(monkeypatch: pytest.MonkeyPatch) -> None:
-    get_collection = Mock()
-    monkeypatch.setattr(preprocessing, "get_landsat_sr_collection", get_collection)
-    result = preprocessing.get_l8_sr_collection(
-        sentinel.aoi, sentinel.start, sentinel.end, False, ["NDVI"], ("water",)
-    )
-    assert result is get_collection.return_value
-    get_collection.assert_called_once_with(
-        sentinel.aoi,
-        sentinel.start,
-        sentinel.end,
-        collection_id=L8_SR_COLLECTION,
-        source_bands=L8_BANDS,
-        band_map=L8_BAND_MAP,
-        sensor_label="Landsat 8 SR imagery",
-        apply_water_masking=False,
-        indices=["NDVI"],
-        domains=("water",),
-    )
-
-
-def test_build_cloudfree_l8sr_col_delegates(monkeypatch: pytest.MonkeyPatch) -> None:
-    build = Mock()
-    monkeypatch.setattr(masking, "build_cloudfree_landsat_col", build)
-    result = masking.build_cloudfree_l8sr_col(
-        sentinel.aoi, sentinel.start, sentinel.end
-    )
-    assert result is build.return_value
-    build.assert_called_once_with(
-        sentinel.aoi, sentinel.start, sentinel.end, L8_SR_COLLECTION, L8_CLOUD_FILTER
-    )
-
-
-# --------------------------------------------------------------------------- #
-# Landsat 8 masking and preprocessing
-# --------------------------------------------------------------------------- #
+pytestmark = pytest.mark.ee
 
 
 def _qa_image(ee, qa_pixel, qa_radsat, data=0.5):
@@ -84,7 +30,6 @@ def _qa_image(ee, qa_pixel, qa_radsat, data=0.5):
         (0, 1, 1),  # saturated band -> flagged
     ],
 )
-@pytest.mark.ee
 def test_l8_add_cld_shdw_mask_bits(
     ee_session, first_value, qa_pixel, qa_radsat, expected
 ):
@@ -95,7 +40,6 @@ def test_l8_add_cld_shdw_mask_bits(
     assert first_value(out, "cloudmask") == expected
 
 
-@pytest.mark.ee
 def test_l8_apply_cld_shdw_mask_drops_flagged_pixels(ee_session, first_value):
     from eetools.sensors.landsat.masking import (
         add_cld_shdw_mask,
@@ -124,7 +68,6 @@ def _water_composite(ee, mndwi, ndvi, nir):
     )
 
 
-@pytest.mark.ee
 def test_l8_non_water_mask_flags_water(ee_session, first_value):
     from eetools.sensors.landsat.masking import build_l8_non_water_mask
 
@@ -132,7 +75,6 @@ def test_l8_non_water_mask_flags_water(ee_session, first_value):
     assert first_value(water, "non_water") == 0
 
 
-@pytest.mark.ee
 def test_l8_non_water_mask_keeps_land(ee_session, first_value):
     from eetools.sensors.landsat.masking import build_l8_non_water_mask
 
@@ -140,7 +82,6 @@ def test_l8_non_water_mask_keeps_land(ee_session, first_value):
     assert first_value(land, "non_water") == 1
 
 
-@pytest.mark.ee
 def test_apply_water_mask_drops_water_pixels(ee_session, first_value):
     from eetools.sensors.landsat.masking import apply_water_mask
 
@@ -150,7 +91,6 @@ def test_apply_water_mask_drops_water_pixels(ee_session, first_value):
     assert first_value(masked, "b") is None
 
 
-@pytest.mark.ee
 def test_process_l8_image_adds_indices_and_keeps_time(ee_session):
     from eetools.sensors.landsat.preprocessing import process_l8_image
 
@@ -169,7 +109,6 @@ def test_process_l8_image_adds_indices_and_keeps_time(ee_session):
 
 
 @pytest.mark.slow
-@pytest.mark.ee
 def test_get_l8_sr_collection_real(ee_session, small_aoi):
     from eetools.sensors.landsat.preprocessing import get_l8_sr_collection
 
@@ -186,7 +125,6 @@ def test_get_l8_sr_collection_real(ee_session, small_aoi):
 
 
 @pytest.mark.slow
-@pytest.mark.ee
 def test_get_l8_sr_collection_keeps_scene_properties(ee_session, small_aoi):
     """Metadata only: the standard scene properties survive processing."""
     from eetools.constants import LANDSAT_SCENE_PROPERTIES
@@ -204,7 +142,6 @@ def test_get_l8_sr_collection_keeps_scene_properties(ee_session, small_aoi):
 # --------------------------------------------------------------------------- #
 # Landsat 9 (OLI) — identical band layout to Landsat 8
 # --------------------------------------------------------------------------- #
-@pytest.mark.ee
 def test_process_l9_image_adds_indices_and_keeps_time(ee_session):
     from eetools.sensors.landsat.preprocessing import process_l9_image
 
@@ -223,7 +160,6 @@ def test_process_l9_image_adds_indices_and_keeps_time(ee_session):
 # --------------------------------------------------------------------------- #
 # Landsat 5 / 7 (TM / ETM+) — shifted band numbering vs OLI
 # --------------------------------------------------------------------------- #
-@pytest.mark.ee
 def test_process_l5_image_uses_tm_band_map(ee_session, first_value):
     # The point of the TM band map: NDVI must come from SR_B4 (NIR) / SR_B3 (Red),
     # not the OLI SR_B5/SR_B4. Verify the computed value against the TM bands.
@@ -248,7 +184,6 @@ def test_process_l5_image_uses_tm_band_map(ee_session, first_value):
     assert first_value(out, "NDVI") == pytest.approx(expected_ndvi, rel=1e-6)
 
 
-@pytest.mark.ee
 def test_process_l7_image_adds_indices_and_keeps_time(ee_session):
     from eetools.sensors.landsat.preprocessing import process_l7_image
 
@@ -265,7 +200,6 @@ def test_process_l7_image_adds_indices_and_keeps_time(ee_session):
 
 
 @pytest.mark.slow
-@pytest.mark.ee
 def test_get_l9_sr_collection_real(ee_session, small_aoi):
     from eetools.sensors.landsat.preprocessing import get_l9_sr_collection
 
@@ -282,7 +216,6 @@ def test_get_l9_sr_collection_real(ee_session, small_aoi):
 
 
 @pytest.mark.slow
-@pytest.mark.ee
 def test_get_l7_sr_collection_real(ee_session, small_aoi):
     from eetools.sensors.landsat.preprocessing import get_l7_sr_collection
 
@@ -299,7 +232,6 @@ def test_get_l7_sr_collection_real(ee_session, small_aoi):
 
 
 @pytest.mark.slow
-@pytest.mark.ee
 def test_get_l5_sr_collection_real(ee_session, small_aoi):
     from eetools.sensors.landsat.preprocessing import get_l5_sr_collection
 

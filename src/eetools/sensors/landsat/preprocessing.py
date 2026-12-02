@@ -159,7 +159,7 @@ def get_landsat_sr_collection(
 
     Validates the date range, builds the cloud/shadow-masked collection, applies the
     scale factor/offset and index recipe, and optionally applies a spectral water mask.
-    The per-sensor get_l5/l7/l9 builders are thin wrappers over this; the sensors differ
+    The per-sensor get_l5/l7/l8/l9 builders are thin wrappers over this; the sensors differ
     only in collection ID, reflective band list, and band map.
 
     Args:

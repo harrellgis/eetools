@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Literal, cast
 
 import ee
+from google.cloud import storage
 
 from eetools._config import get_project
 from eetools.constants import (
@@ -39,18 +40,7 @@ from eetools.constants import (
     SITE_EXPORT_WARN_BYTES,
 )
 
-try:  # google-cloud-storage is needed for skip-if-exists checks and uploads only.
-    from google.cloud import storage
-except ImportError:  # pragma: no cover - exercised by patching in tests
-    storage = None
-
 logger = logging.getLogger(__name__)
-
-_GCS_IMPORT_ERROR = (
-    "google-cloud-storage is required for this operation (skip_existing checks, "
-    "manifests and uploads). Install it with `uv add eetools[gcs]` or "
-    "`pip install google-cloud-storage`, or pass skip_existing=False."
-)
 
 # Required and optional shapefile sidecar extensions, keyed off the .shp basename.
 _SHAPEFILE_REQUIRED_SIDECARS = (".shx", ".dbf")
@@ -366,13 +356,7 @@ def check_ee_task_status(task_id: str) -> dict | None:
 
 @functools.cache
 def _gcs_client(project_id: str | None) -> Any:
-    """Build a Cloud Storage client on EE's own persistent credentials.
-
-    Raises:
-        ImportError: If google-cloud-storage is not installed.
-    """
-    if storage is None:
-        raise ImportError(_GCS_IMPORT_ERROR)
+    """Build a Cloud Storage client on EE's own persistent credentials."""
     return storage.Client(
         project=project_id, credentials=ee.data.get_persistent_credentials()
     )
@@ -639,9 +623,6 @@ def gcs_object_exists(bucket: str, name: str, project_id: str | None = None) -> 
 
     Returns:
         bool. True if the object exists.
-
-    Raises:
-        ImportError: If google-cloud-storage is not installed (``eetools[gcs]``).
     """
     if project_id is None:
         project_id = get_project()
@@ -710,7 +691,6 @@ def export_image_to_gcs(
 
     Raises:
         ValueError: If both or neither grid options are given, the affine is not six numbers, or the dtype is unknown.
-        ImportError: If skipping existing files requires google-cloud-storage and it is missing.
     """
     if (scale is None) == (crs_transform is None):
         raise ValueError("Pass exactly one of scale or crs_transform.")
@@ -782,7 +762,6 @@ def export_table_to_gcs(
 
     Raises:
         ValueError: If ``file_format`` is not supported.
-        ImportError: If ``skip_existing`` is True and google-cloud-storage is missing.
     """
     if file_format not in GCS_TABLE_FORMATS:
         raise ValueError(
@@ -1139,9 +1118,6 @@ def write_export_manifest(bucket: str, record: ExportRecord) -> str:
 
     Returns:
         The manifest's ``gs://`` URI.
-
-    Raises:
-        ImportError: If google-cloud-storage is missing (install ``eetools[gcs]``).
     """
     if record.task is not None and record.task.id:
         record.manifest["task_id"] = record.task.id
@@ -1285,15 +1261,12 @@ def export_composites_per_site(
         ValueError: If names are invalid, region IDs repeat, dtype is unknown, scale or factor is nonpositive, metadata is invalid,
             band names are empty or duplicated, or an existing export lacks a matching hash and overwrite is disabled.
         RuntimeError: If the matching manifest's task succeeded but its tif is missing; the task is not resubmitted.
-        ImportError: If google-cloud-storage is missing and ``skip_existing`` or ``start`` needs it.
     """
     _validate_site_name(product, "product")
     if dtype not in SITE_EXPORT_DTYPES:
         raise ValueError(f"dtype must be one of {SITE_EXPORT_DTYPES}, got {dtype!r}.")
     if scale <= 0 or scale_factor <= 0:
         raise ValueError("scale and scale_factor must be > 0.")
-    if (skip_existing or start) and storage is None:
-        raise ImportError(_GCS_IMPORT_ERROR)
     fill = _resolve_nodata(dtype, nodata)
     base = sanitize_file_name_prefix(f"{prefix}/{product}")
 

@@ -611,7 +611,7 @@ def export_scene_site_table(
         prefix: Object prefix in ``gs://<bucket>/<prefix>/<name>.csv``, or Drive folder for ``<name>.csv``.
         name: File name without extension (default ``scene_site_table``).
         crs: Reduction CRS; defaults to the image CRS.
-        skip_existing: For GCS, skip if the CSV already exists (requires ``eetools[gcs]``).
+        skip_existing: For GCS, skip if the CSV already exists.
         start: Start the task (default True); False leaves it unstarted.
         image_properties: Extra scene columns (default none), e.g. ``S2_SCENE_PROPERTIES``; see ``scene_site_rows``.
 

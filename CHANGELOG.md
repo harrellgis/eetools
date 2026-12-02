@@ -7,7 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- `google-cloud-storage` and `python-dotenv` are imported directly, with no `ImportError` fallback; both are always installed (#123)
+
 ### Removed
+- The `gcs` extra. `google-cloud-storage` is a core dependency (and required by `earthengine-api`); drop `[gcs]` from dependents (#123)
 - `add_kndvi_est_to_collection` and `add_kndvi_temp_est_to_collection`. Map `img.addBands(calc_kndvi_est_sigma(img, ...))`, or compute `calc_kndvi_temp_est_sigma` once and map `img.addBands(calc_kndvi_fixed_sigma(img, ..., sigma=sigma, output_band="kNDVI_temp_est"))`. `calc_kndvi_est_sigma` has no `crs` or `best_effort` (#122)
 - `calc_veg_indices` and `VEG_CORE_INDICES`. Use `calc_indices(..., indices=["NDVI", "kNDVI_fixed", "Fpar", "EVI", "NDWI", "MNDWI", "SAVI"])` (#122)
 - `join_collections`. Join collections inline with `ee.Join` (#122)

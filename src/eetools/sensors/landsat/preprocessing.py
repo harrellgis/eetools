@@ -157,10 +157,8 @@ def get_landsat_sr_collection(
 ) -> ee.ImageCollection:
     """Build a cloud-masked Landsat C2 L2 SR collection with spectral indices (generic).
 
-    Validates the date range, builds the cloud/shadow-masked collection, applies the
-    scale factor/offset and index recipe, and optionally applies a spectral water mask.
-    The per-sensor get_l5/l7/l8/l9 builders are thin wrappers over this; the sensors differ
-    only in collection ID, reflective band list, and band map.
+    Validates dates, cloud/shadow-masks, calibrates, adds indices, optionally water-masks.
+    get_l5/l7/l8/l9 wrap this; sensors differ only in collection ID, bands and band map.
 
     Args:
         aoi: Area of interest as ee.Geometry.

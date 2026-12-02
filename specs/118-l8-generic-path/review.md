@@ -12,3 +12,4 @@ Sources: `codex review --base main` (no findings), `simplifier` subagent, `facto
 
 Graph identity (plan acceptance): serialized EE graphs of `process_l8_image`, `build_cloudfree_l8sr_col` and `get_l8_sr_collection` (water mask on and off) hash identically on main and on this branch; each run imported its own source. Init only, no compute.
 Test sensitivity: the 3 delegation tests fail against main's code and pass with the change.
+| 6 | factory-check | `get_landsat_sr_collection` docstring prose 5 lines (in scope after #4) | high | act | Trimmed to summary + 2 lines, same facts. |

@@ -20,7 +20,7 @@ def validate_satellite_embedding_date_range(
         ValueError: If start_date is not before end_date, or the years fall outside the record.
     """
     # The year of the last included instant: an end of 1 January excludes that year.
-    last_included = end_date.advance(-1, "millisecond")
+    last_included = end_date.advance(-1, "second")
     start_ms, end_ms, start_year, end_year = cast(
         list[int],
         ee.List(

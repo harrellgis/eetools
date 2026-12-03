@@ -1044,8 +1044,8 @@ def _scale_stack(
         band = image.select(entry["name"])
         if entry["scale_factor"] != 1:
             band = band.multiply(entry["scale_factor"])
-            if dtype == "int16":
-                band = band.round()  # the int16 cast would otherwise truncate
+        if dtype == "int16":
+            band = band.round()  # the int16 cast would otherwise truncate
         parts.append(band)
     return ee.Image.cat(parts).rename([entry["name"] for entry in entries])
 

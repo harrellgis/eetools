@@ -69,7 +69,7 @@ def _validate_feature_gdf(gdf: gpd.GeoDataFrame, id_property: str | None) -> Non
     if id_property is not None:
         if id_property not in gdf.columns:
             raise ValueError(f"GeoDataFrame is missing ID column '{id_property}'.")
-        if gdf[id_property].duplicated().any():
+        if gdf[id_property].astype(str).duplicated().any():
             raise ValueError(f"ID column '{id_property}' contains duplicate values.")
 
 

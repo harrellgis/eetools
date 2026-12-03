@@ -105,3 +105,11 @@ def test_geodataframe_to_features_rejects_invalid_input(
     )
     with patch.object(vectors, "ee"), pytest.raises(ValueError, match=match):
         vectors.geodataframe_to_features(gdf, id_property=id_property)
+
+
+def test_geodataframe_to_features_rejects_ids_equal_as_strings() -> None:
+    gdf = gpd.GeoDataFrame(
+        {"site_id": [42, "42"]}, geometry=[Point(33, 0)] * 2, crs="EPSG:4326"
+    )
+    with patch.object(vectors, "ee"), pytest.raises(ValueError, match="duplicate"):
+        vectors.geodataframe_to_features(gdf, id_property="site_id")

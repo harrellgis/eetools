@@ -452,6 +452,52 @@ def linear_to_db(image: ee.Image) -> ee.Image:
     )
 
 
+def percentile_scale(
+    image: ee.Image,
+    band_name: str,
+    low: float,
+    high: float,
+    *,
+    region: ee.Geometry,
+    scale: float,
+    tile_scale: int = 4,
+) -> ee.Image:
+    """Rescale one band to 0–1 using regional percentiles, with clamping.
+
+    Args:
+        image: Image containing the band to rescale.
+        band_name: Name of the input and output band.
+        low: Percentile mapped to 0.
+        high: Percentile mapped to 1.
+        region: Geometry over which to compute percentiles.
+        scale: Pixel scale in metres for the reduction.
+        tile_scale: Earth Engine aggregation tile scaling factor.
+
+    Returns:
+        The rescaled single-band image with its timestamp preserved.
+
+    Raises:
+        ValueError: If the percentiles do not satisfy 0 <= low < high <= 100.
+    """
+    if not 0 <= low < high <= 100:
+        raise ValueError("Percentiles must satisfy 0 <= low < high <= 100.")
+
+    band = image.select(band_name)
+    stats = band.reduceRegion(
+        reducer=ee.Reducer.percentile([low, high], ["low", "high"]),
+        geometry=region,
+        scale=scale,
+        maxPixels=DEFAULT_MAX_PIXELS,
+        tileScale=tile_scale,
+    )
+    p_low = ee.Number(stats.get(f"{band_name}_low"))
+    p_high = ee.Number(stats.get(f"{band_name}_high"))
+    scaled = band.subtract(p_low).divide(p_high.subtract(p_low)).clamp(0, 1)
+    return ee.Image(
+        scaled.rename(band_name).copyProperties(image, ["system:time_start"])
+    )
+
+
 def set_year(image: ee.Image, year: int) -> ee.Image:
     """Set the image year and its 1 January timestamp.
 

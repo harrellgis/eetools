@@ -60,6 +60,19 @@ def _to_ee_property(value: Any) -> str | int | float | bool | None:
     return str(value)
 
 
+def _validate_feature_gdf(gdf: gpd.GeoDataFrame, id_property: str | None) -> None:
+    """Validate the input frame and optional feature ID column."""
+    if gdf.empty:
+        raise ValueError("GeoDataFrame contains no features.")
+    if gdf.crs is None:
+        raise ValueError("GeoDataFrame has no CRS defined.")
+    if id_property is not None:
+        if id_property not in gdf.columns:
+            raise ValueError(f"GeoDataFrame is missing ID column '{id_property}'.")
+        if gdf[id_property].astype(str).duplicated().any():
+            raise ValueError(f"ID column '{id_property}' contains duplicate values.")
+
+
 # --------------------------------------------------------------------------- #
 # Vector → EE conversion                                                       #
 # --------------------------------------------------------------------------- #
@@ -103,21 +116,42 @@ def vector_file_to_ee_geometry(
 def vector_file_to_features(
     path: str | Path, layer: str | None = None, keep_properties: bool = True
 ) -> ee.FeatureCollection:
-    """Read a local vector file into an ee.FeatureCollection, preserving one feature
-    per record.
-
-    Keeps each feature individually and, by default, carries its non-geometry columns
-    through as feature properties.
+    """Read a local vector file into an Earth Engine feature collection.
 
     Args:
-        path: File path (str or Path) to the vector file.
-        layer: Optional layer name to read; reads the default layer if None.
-        keep_properties: If True (default), each feature carries its non-geometry columns as properties (nulls dropped to None, numpy/timestamps coerced to native types); if False, features carry geometry only.
+        path: Path to the vector file.
+        layer: Layer to read, or None for the default layer.
+        keep_properties: Preserve non-geometry columns as feature properties.
 
     Returns:
-        ee.FeatureCollection with one feature per valid record, in file order. Raises ValueError if the file is empty, has no CRS, or contains no valid geometries.
+        One feature per valid record, in file order.
     """
-    gdf = _read_vector_gdf(path, layer=layer)
+    return geodataframe_to_features(
+        _read_vector_gdf(path, layer=layer), keep_properties=keep_properties
+    )
+
+
+def geodataframe_to_features(
+    gdf: gpd.GeoDataFrame,
+    id_property: str | None = None,
+    crs: str | None = None,
+    geodesic: bool | None = None,
+    keep_properties: bool = True,
+) -> ee.FeatureCollection:
+    """Convert a GeoDataFrame to an Earth Engine feature collection.
+
+    Args:
+        gdf: Input frame with a defined CRS.
+        id_property: Unique column whose values become feature IDs and stay as properties.
+        crs: Target projection, or None for EPSG:4326.
+        geodesic: Whether edges are geodesic, or None to use the projection's default.
+        keep_properties: Preserve non-geometry columns as feature properties.
+
+    Returns:
+        One feature per valid geometry, in row order.
+    """
+    _validate_feature_gdf(gdf, id_property)
+    gdf = gdf.to_crs("EPSG:4326" if crs is None else crs)
     geometry_col = gdf.geometry.name
 
     features = []
@@ -133,10 +167,15 @@ def vector_file_to_features(
             }
         else:
             properties = None
-        features.append(ee.Feature(ee.Geometry(mapping(geom)), properties))
+        if id_property is not None:
+            properties = properties or {}
+            properties[id_property] = _to_ee_property(row[id_property])
+            properties["system:index"] = str(row[id_property])
+        geometry = ee.Geometry(mapping(geom), proj=crs, geodesic=geodesic)
+        features.append(ee.Feature(geometry, properties))
 
     if not features:
-        raise ValueError(f"No valid geometries found in '{Path(path).name}'.")
+        raise ValueError("No valid geometries found.")
 
     return ee.FeatureCollection(features)
 

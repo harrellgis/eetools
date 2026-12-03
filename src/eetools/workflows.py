@@ -18,6 +18,7 @@ from eetools.constants import (
     DEFAULT_CRS,
     DEFAULT_MIN_PIXELS_PER_REGION,
     ESA_CLASS_MAP,
+    UPLOADED_ASSETS,
 )
 from eetools.io import (
     export_image_list_to_drive,
@@ -25,6 +26,7 @@ from eetools.io import (
     export_table_to_drive,
     snapped_transform,
 )
+from eetools.sensors.assets import resolve_asset_id
 from eetools.sensors.bii.preprocessing import get_bii_image
 from eetools.sensors.canopy_height.preprocessing import (
     canopy_height_asset_info,
@@ -255,7 +257,7 @@ def baseline_layer_register(
         list[dict]. Per layer: name, dataset_id, version, licence, unit, band, categorical, native_scale_m, export_scale_m, resample.
 
     Raises:
-        ValueError: If a name is not in the registry, or ``chm_asset`` cannot be read.
+        ValueError: If a name is unknown, ``chm_asset`` is unreadable, or an uploaded asset default needs a project.
     """
     names = list(BASELINE_LAYER_REGISTRY) if layers is None else layers
     rows = []
@@ -269,6 +271,8 @@ def baseline_layer_register(
                 version=info["version"],
                 licence=info["licence"],
             )
+        elif name in UPLOADED_ASSETS:
+            spec = replace(spec, dataset_id=resolve_asset_id(name))
         rows.append(
             {
                 "name": spec.name,

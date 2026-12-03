@@ -9,6 +9,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from eetools import get_project
 from eetools.sensors.canopy_height import preprocessing as chm_mod
 
 TRANSFORM = [10, 0, 500000, 0, -10, 9500000]
@@ -269,21 +270,25 @@ def test_woody_fraction_real_meta_bounds_and_ordering(ee_session):
     assert stats["h5_minus_h2_max"] <= 1e-6
 
 
-CHMV2_ECOSIA = "projects/charrell-personal/assets/chmv2_tgbs_ecosia"
+CHMV2_ECOSIA = "assets/chmv2_tgbs_ecosia"
 
 
 @pytest.mark.ee
 @pytest.mark.slow
 def test_get_canopy_height_chmv2_asset_real(ee_session):
+    project = get_project()
+    if project is None:
+        pytest.skip("No Earth Engine project configured")
+    asset_id = f"projects/{project}/{CHMV2_ECOSIA}"
     ee = ee_session
     try:
-        ee.data.getAsset(CHMV2_ECOSIA)
+        ee.data.getAsset(asset_id)
     except Exception:  # noqa: BLE001
         pytest.skip("CHMv2 Ecosia asset not readable from this project")
-    img = chm_mod.get_canopy_height(asset=CHMV2_ECOSIA, pin_projection=True)
+    img = chm_mod.get_canopy_height(asset=asset_id, pin_projection=True)
     assert img.bandNames().getInfo() == ["canopy_height"]
     assert img.projection().nominalScale().getInfo() == pytest.approx(1.19, rel=0.05)
-    info = chm_mod.canopy_height_asset_info(CHMV2_ECOSIA)
+    info = chm_mod.canopy_height_asset_info(asset_id)
     assert info["version"].startswith("v2")
     # The woody fraction runs on it without an explicit setDefaultProjection.
     transform = [10, 0, 300000, 0, -10, 9880000]

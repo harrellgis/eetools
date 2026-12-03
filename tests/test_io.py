@@ -839,8 +839,12 @@ def test_scale_stack_scales_rounds_and_keeps_order(mock_ee):
     ndvi.multiply.assert_called_once_with(10000)
     ndvi.multiply.return_value.round.assert_called_once_with()
     count.multiply.assert_not_called()
+    count.round.assert_called_once_with()
     (parts,), _ = mock_ee.Image.cat.call_args
-    assert parts == [ndvi.multiply.return_value.round.return_value, count]
+    assert parts == [
+        ndvi.multiply.return_value.round.return_value,
+        count.round.return_value,
+    ]
     mock_ee.Image.cat.return_value.rename.assert_called_once_with(
         ["NDVI", "clear_count"]
     )
@@ -1097,17 +1101,17 @@ def test_write_and_read_manifest_round_trip(mock_ee, mock_storage):
 
 @pytest.mark.ee
 def test_scale_stack_live_values_and_types(ee_session, first_value):
-    image = ee_session.Image.constant([0.25, 3, -0.123456]).rename(
-        ["NDVI", "clear_count", "NDMI"]
-    )
+    bands = ["NDVI", "clear_count", "NDMI", "obs_doy_median"]
+    image = ee_session.Image.constant([0.25, 3, -0.123456, 120.5]).rename(bands)
     image = image.addBands(image.select("clear_count").toUint16(), overwrite=True)
     entries = io.build_band_entries(image.bandNames().getInfo())
     stack = io._scale_stack(image, entries, "int16").toInt16()
 
-    assert stack.bandNames().getInfo() == ["NDVI", "clear_count", "NDMI"]
+    assert stack.bandNames().getInfo() == bands
     assert first_value(stack, "NDVI") == 2500
     assert first_value(stack, "clear_count") == 3
     assert first_value(stack, "NDMI") == -1235  # rounded, not truncated
+    assert first_value(stack, "obs_doy_median") == 121
 
 
 # Grid-aligned 2 km window as it comes back from EE after a round trip through

@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `int16` exports now round unscaled float bands such as `obs_doy_median` instead of truncating them. Stored values can change when these bands are re-exported. `params_hash` is unchanged, and integer bands are unaffected (#63).
+
 ## [0.25.1] - 2026-12-03
 
 ### Fixed

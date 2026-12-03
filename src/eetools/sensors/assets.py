@@ -6,6 +6,7 @@ import os
 
 import ee
 
+from eetools._config import get_project
 from eetools.constants import UPLOADED_ASSETS, VECEA_REPRODUCE_STEPS
 
 
@@ -21,12 +22,11 @@ def resolve_asset_id(key: str, asset_id: str | None = None) -> str:
         asset_id: Optional explicit asset ID; wins over the environment and the default.
 
     Returns:
-        The asset ID string: ``asset_id`` if given, else the key's environment variable
-        (``EETOOLS_VECEA_ASSET`` / ``EETOOLS_SOILGRIDS_WRB_ASSET``) if set, else the
-        constant default.
+        The explicit ID, environment override, or default path under the configured project.
 
     Raises:
         KeyError: If ``key`` is not a known uploaded asset.
+        ValueError: If the default path is needed and no project is configured.
     """
     if key not in UPLOADED_ASSETS:
         raise KeyError(
@@ -36,7 +36,18 @@ def resolve_asset_id(key: str, asset_id: str | None = None) -> str:
     if asset_id:
         return asset_id
     default, env_var = UPLOADED_ASSETS[key]
-    return os.environ.get(env_var) or default
+    if env_asset := os.environ.get(env_var):
+        return env_asset
+    project = get_project()
+    if not project:
+        hint = (
+            f"Cannot resolve the '{key}' asset without a project. "
+            f"Use configure(project=...), set {env_var}, or pass asset_id=."
+        )
+        if key == "vecea":
+            hint = f"{hint} {VECEA_REPRODUCE_STEPS}"
+        raise ValueError(hint)
+    return f"projects/{project}/{default}"
 
 
 def check_required_assets(
@@ -69,12 +80,7 @@ def check_required_assets(
         try:
             ee.data.getAsset(asset_id)
         except Exception as exc:  # noqa: BLE001 - EE raises a generic EEException
-            try:
-                from eetools._config import get_project
-
-                project = get_project() or "<default project>"
-            except Exception:  # noqa: BLE001
-                project = "<unknown>"
+            project = get_project() or "<default project>"
             hint = (
                 f" To rebuild VECEA yourself: {VECEA_REPRODUCE_STEPS}"
                 if key == "vecea"

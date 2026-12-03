@@ -14,6 +14,7 @@ import pytest
 
 import eetools.workflows as workflows
 import eetools.zonal as zonal
+from eetools import _config
 
 # --------------------------------------------------------------------------- #
 # run_site_timeseries
@@ -451,10 +452,13 @@ def test_baseline_layer_register_chm_asset_row():
     assert workflows.BASELINE_LAYER_REGISTRY["canopy_height"].version.startswith("v1")
 
 
-def test_baseline_layer_register_rows():
+def test_baseline_layer_register_rows(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("EETOOLS_SOILGRIDS_WRB_ASSET", raising=False)
+    _config.configure(project="p")
     rows = workflows.baseline_layer_register(["canopy_height", "soilgrids_wrb"])
     assert [r["name"] for r in rows] == ["canopy_height", "soilgrids_wrb"]
     assert rows[0]["export_scale_m"] == 10 and rows[0]["licence"] == "CC BY 4.0"
+    assert rows[1]["dataset_id"] == "projects/p/assets/soilgrids_wrb_mostprobable_kenya"
     assert set(rows[1]) == {
         "name",
         "dataset_id",
@@ -470,6 +474,15 @@ def test_baseline_layer_register_rows():
     assert [r["name"] for r in workflows.baseline_layer_register()] == ALL_LAYERS
     with pytest.raises(ValueError, match="Unknown"):
         workflows.baseline_layer_register(["bogus"])
+
+
+def test_baseline_layer_register_without_project(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for var in ("EE_PROJECT", "GOOGLE_CLOUD_PROJECT", "EETOOLS_SOILGRIDS_WRB_ASSET"):
+        monkeypatch.delenv(var, raising=False)
+    (row,) = workflows.baseline_layer_register(["soilgrids_wrb"])
+    assert row["dataset_id"] == "assets/soilgrids_wrb_mostprobable_kenya"
 
 
 # --------------------------------------------------------------------------- #

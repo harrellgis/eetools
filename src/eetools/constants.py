@@ -979,13 +979,13 @@ MODIS_NBAR_SCALE_FACTOR = 0.0001
 MODIS_NBAR_SUBSAMPLE_DAYS = 8
 
 #################### Uploaded assets (VECEA, SoilGrids WRB) ##########################
-# Loaders resolve the asset ID as: explicit asset_id= -> environment variable -> constant.
+# Default asset paths are project-relative and resolve under the configured project.
 #
 # VECEA v2.0 (van Breugel et al. 2015; Zenodo 10.5281/zenodo.11125645). LICENCE: the
 # Zenodo deposit says CC BY 4.0 but the bundled 2015 terms forbid redistribution and
 # commercial use without permission, so the asset stays PRIVATE until the VECEA team
 # confirms. To reproduce it under another project, follow VECEA_REPRODUCE_STEPS.
-VECEA_ASSET_ID = "projects/charrell-personal/assets/pnv_vecea_v2_0_Kenya"
+VECEA_ASSET_ID = "assets/pnv_vecea_v2_0_Kenya"
 VECEA_ASSET_ENV = "EETOOLS_VECEA_ASSET"
 VECEA_BAND = "b1"
 VECEA_NATIVE_SCALE_M = 92
@@ -996,9 +996,7 @@ VECEA_REPRODUCE_STEPS = (
     "asset_overrides={'vecea': '<asset id>'}."
 )
 # SoilGrids 2.0 WRB most-probable reference soil group (ISRIC, CC BY 4.0), Kenya clip.
-SOILGRIDS_WRB_ASSET_ID = (
-    "projects/charrell-personal/assets/soilgrids_wrb_mostprobable_kenya"
-)
+SOILGRIDS_WRB_ASSET_ID = "assets/soilgrids_wrb_mostprobable_kenya"
 SOILGRIDS_WRB_ASSET_ENV = "EETOOLS_SOILGRIDS_WRB_ASSET"
 SOILGRIDS_WRB_BAND = "b1"
 SOILGRIDS_WRB_NATIVE_SCALE_M = 230

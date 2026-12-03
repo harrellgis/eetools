@@ -1,5 +1,6 @@
 import math
 from collections.abc import Callable, Sequence
+from contextlib import suppress
 from dataclasses import dataclass, replace
 from typing import Any, Literal, cast
 
@@ -18,6 +19,7 @@ from eetools.constants import (
     DEFAULT_CRS,
     DEFAULT_MIN_PIXELS_PER_REGION,
     ESA_CLASS_MAP,
+    UPLOADED_ASSETS,
 )
 from eetools.io import (
     export_image_list_to_drive,
@@ -25,6 +27,7 @@ from eetools.io import (
     export_table_to_drive,
     snapped_transform,
 )
+from eetools.sensors.assets import resolve_asset_id
 from eetools.sensors.bii.preprocessing import get_bii_image
 from eetools.sensors.canopy_height.preprocessing import (
     canopy_height_asset_info,
@@ -252,7 +255,7 @@ def baseline_layer_register(
         chm_asset: Canopy height asset passed to ``build_baseline_layers``. When given, the ``canopy_height`` row's dataset_id, version and licence come from ``canopy_height_asset_info`` (one ``ee.data.getAsset`` call), so the register names the CHM that was actually used. None keeps Meta v1.
 
     Returns:
-        list[dict]. Per layer: name, dataset_id, version, licence, unit, band, categorical, native_scale_m, export_scale_m, resample.
+        list[dict]. Per layer: name, dataset_id, version, licence, unit, band, categorical, native_scale_m, export_scale_m, resample. Uploaded assets get their full ID, or the project-relative one when no project is configured.
 
     Raises:
         ValueError: If a name is not in the registry, or ``chm_asset`` cannot be read.
@@ -269,6 +272,10 @@ def baseline_layer_register(
                 version=info["version"],
                 licence=info["licence"],
             )
+        elif name in UPLOADED_ASSETS:
+            # No project: keep the project-relative ID so the register stays offline.
+            with suppress(ValueError):
+                spec = replace(spec, dataset_id=resolve_asset_id(name))
         rows.append(
             {
                 "name": spec.name,

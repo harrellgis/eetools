@@ -1,6 +1,9 @@
 import ee
 
-from eetools.constants import LANDTRENDR_SEGMENTATION_SELF_BAND
+from eetools.constants import (
+    LANDTRENDR_DIST_DIR_PROPERTY,
+    LANDTRENDR_SEGMENTATION_SELF_BAND,
+)
 from eetools.landtrendr.collection import DIST_DIR
 
 # Default getChangeMap parameters. Magnitudes/values are in NATIVE index units (e.g. an
@@ -17,20 +20,25 @@ DEFAULT_CHANGE_PARAMS: dict = {
 }
 
 
-def get_segment_data(lt: ee.Image, dist_dir: int = DIST_DIR) -> ee.Image:
-    """Extract segment attributes by pairing consecutive LandTrendr vertices.
+def _resolve_dist_dir(lt: ee.Image, dist_dir: int | None) -> int | ee.Number:
+    """Resolve the loss-orientation factor from the override or run metadata."""
+    if dist_dir is not None:
+        return dist_dir
+    value = lt.get(LANDTRENDR_DIST_DIR_PROPERTY)
+    return ee.Number(ee.Algorithms.If(value, value, DIST_DIR))
 
-    Rows 0–3 are detection year (start vertex year + 1), end year, and natural-signed start and end values.
-    Rows 4–7 are natural-signed magnitude (end − start), duration (years), rate (delta/year), and DSNR (magnitude / fit RMSE).
+
+def get_segment_data(lt: ee.Image, dist_dir: int | None = None) -> ee.Image:
+    """Extract segment attributes by pairing consecutive LandTrendr vertices.
 
     Args:
         lt: LandTrendr output with 'LandTrendr' and 'rmse' bands.
-        dist_dir: Loss-orientation factor used to restore natural sign (default DIST_DIR, −1 for NBR/NDVI/NDMI);
-            pass ``LANDTRENDR_DIST_DIR[index]`` (+1 for bare-soil and burn indices) or outputs come out inverted.
+        dist_dir: Loss-orientation factor. None reads the run's dist_dir property, falling back to DIST_DIR (−1).
 
     Returns:
-        Single band with an 8 × nSegments array per pixel.
+        An 8 × nSegments array band with detection year, end year, natural-signed start and end values, magnitude, duration, rate, and DSNR.
     """
+    orientation = _resolve_dist_dir(lt, dist_dir)
     lt_band = lt.select("LandTrendr")
     rmse = lt.select("rmse")
 
@@ -48,9 +56,9 @@ def get_segment_data(lt: ee.Image, dist_dir: int = DIST_DIR) -> ee.Image:
 
     duration = end_year.subtract(start_year)
     # Natural-signed values and magnitude (undo the loss-positive orientation).
-    start_val_nat = start_val.multiply(dist_dir)
-    end_val_nat = end_val.multiply(dist_dir)
-    magnitude = end_val.subtract(start_val).multiply(dist_dir)
+    start_val_nat = start_val.multiply(orientation)
+    end_val_nat = end_val.multiply(orientation)
+    magnitude = end_val.subtract(start_val).multiply(orientation)
     rate = magnitude.divide(duration)
     dsnr = magnitude.divide(rmse)
 
@@ -105,21 +113,17 @@ def _apply_operator(band: ee.Image, spec: dict) -> ee.Image:
 def get_change_map(
     lt: ee.Image,
     change_params: dict | None = None,
-    dist_dir: int = DIST_DIR,
+    dist_dir: int | None = None,
 ) -> ee.Image:
     """Select one LandTrendr loss or gain segment per pixel.
 
-    Apply optional magnitude, duration, pre-value, and year filters and a minimum mapping unit in connected pixels.
-    Magnitudes are absolute and in native index units.
-
     Args:
         lt: LandTrendr output with 'LandTrendr' and 'rmse' bands.
-        change_params: Overrides to DEFAULT_CHANGE_PARAMS for delta (loss or gain), sort, year, mag, dur, preval, and mmu.
-            Sort: greatest, least, newest, oldest, fastest or slowest; filters apply only when their ``checked`` is true.
-        dist_dir: Loss-orientation factor passed to get_segment_data (default DIST_DIR); use ``LANDTRENDR_DIST_DIR[index]``.
+        change_params: Overrides to DEFAULT_CHANGE_PARAMS (delta, sort: greatest/least/newest/oldest/fastest/slowest, year/mag/dur/preval filters applied when ``checked``, mmu).
+        dist_dir: Loss-orientation factor. None reads the run's dist_dir property, falling back to DIST_DIR (−1).
 
     Returns:
-        Bands 'yod' (year of detection), 'mag', 'dur', 'rate', 'dsnr', and 'preval' masked by the filters and minimum mapping unit.
+        Filtered 'yod', 'mag', 'dur', 'rate', 'dsnr', and 'preval' bands with absolute magnitudes in native index units.
 
     Raises:
         ValueError: If ``sort`` or a filter operator is unsupported.
@@ -129,8 +133,9 @@ def get_change_map(
     seg = get_segment_data(lt, dist_dir)  # 8 x nSegments, natural-signed
 
     mag_row = seg.arraySlice(0, 4, 5)
-    # Keep only segments of the requested change type (loss = decrease, gain = increase).
-    type_mask = mag_row.lt(0) if params["delta"] == "loss" else mag_row.gt(0)
+    # Loss is a rise in the loss-positive series: natural magnitude × dist_dir > 0.
+    loss_mag = mag_row.multiply(_resolve_dist_dir(lt, dist_dir))
+    type_mask = loss_mag.gt(0) if params["delta"] == "loss" else loss_mag.lt(0)
     seg = seg.arrayMask(type_mask)
 
     # Sort key (arraySort is ascending; negate for "most"-style criteria).

@@ -5,7 +5,14 @@ are checked deterministically on synthetic constant images. The end-to-end build
 and output parsers hit the real Landsat archive and are marked slow.
 """
 
+from types import ModuleType
+from typing import TYPE_CHECKING, cast
+from unittest.mock import MagicMock
+
 import pytest
+
+if TYPE_CHECKING:
+    import ee
 
 
 # --------------------------------------------------------------------------- #
@@ -83,9 +90,165 @@ def test_segmentation_band_rejects_red_edge_index():
         _segmentation_band(None, "CIred_edge")
 
 
+@pytest.mark.parametrize(("index", "dist_dir"), [("BSI", 1), ("NBR", -1)])
+def test_build_landtrendr_collection_sets_dist_dir(
+    monkeypatch: pytest.MonkeyPatch, index: str, dist_dir: int
+) -> None:
+    from eetools.landtrendr import collection
+
+    ee_mock = MagicMock()
+    monkeypatch.setattr(collection, "ee", ee_mock)
+    monkeypatch.setattr(collection, "build_annual_composite", MagicMock())
+    monkeypatch.setattr(collection, "_segmentation_band", MagicMock())
+    monkeypatch.setattr(collection, "_natural_index", MagicMock())
+
+    collection.build_landtrendr_collection(MagicMock(), 2020, 2020, index)
+
+    sort = ee_mock.ImageCollection.return_value.sort
+    sort.assert_called_once_with("system:time_start")
+    sort.return_value.set.assert_called_once_with("dist_dir", dist_dir)
+
+
+def test_run_landtrendr_copies_dist_dir(monkeypatch: pytest.MonkeyPatch) -> None:
+    from eetools.landtrendr import segmentation
+
+    ee_mock = MagicMock()
+    monkeypatch.setattr(segmentation, "ee", ee_mock)
+    annual_collection = MagicMock()
+    lt = ee_mock.Algorithms.TemporalSegmentation.LandTrendr.return_value
+
+    segmentation.run_landtrendr(annual_collection)
+
+    lt.copyProperties.assert_called_once_with(annual_collection, ["dist_dir"])
+
+
+def test_resolve_dist_dir(monkeypatch: pytest.MonkeyPatch) -> None:
+    from eetools.landtrendr import outputs
+
+    ee_mock = MagicMock()
+    lt_mock = MagicMock()
+    monkeypatch.setattr(outputs, "ee", ee_mock)
+
+    assert outputs._resolve_dist_dir(lt_mock, 1) == 1
+    lt_mock.get.assert_not_called()
+
+    assert outputs._resolve_dist_dir(lt_mock, None) is ee_mock.Number.return_value
+    lt_mock.get.assert_called_with("dist_dir")
+    value = lt_mock.get.return_value
+    ee_mock.Algorithms.If.assert_called_once_with(value, value, -1)
+    ee_mock.Number.assert_called_once_with(ee_mock.Algorithms.If.return_value)
+
+
 # --------------------------------------------------------------------------- #
 # Building blocks (synthetic constant images)
 # --------------------------------------------------------------------------- #
+@pytest.mark.ee
+def test_build_landtrendr_collection_bsi_dist_dir(
+    ee_session: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from eetools.constants import LANDTRENDR_COMMON_BANDS
+    from eetools.landtrendr import collection
+
+    composite = ee_session.Image.constant([1, 2, 3, 4, 5, 6]).rename(
+        LANDTRENDR_COMMON_BANDS
+    )
+    composite = composite.set(
+        "system:time_start", ee_session.Date("2020-08-01").millis()
+    )
+    monkeypatch.setattr(
+        collection, "build_annual_composite", MagicMock(return_value=composite)
+    )
+
+    annual_collection = collection.build_landtrendr_collection(
+        ee_session.Geometry.Point([0, 0]), 2020, 2020, segmentation_index="BSI"
+    )
+
+    assert annual_collection.get("dist_dir").getInfo() == 1
+
+
+@pytest.mark.ee
+@pytest.mark.parametrize("dist_dir", [1, None])
+def test_run_landtrendr_dist_dir_property(
+    ee_session: ModuleType, monkeypatch: pytest.MonkeyPatch, dist_dir: int | None
+) -> None:
+    from eetools.landtrendr.segmentation import run_landtrendr
+
+    image = ee_session.Image.constant(0)
+    annual_collection = ee_session.ImageCollection([image])
+    if dist_dir is not None:
+        annual_collection = ee_session.ImageCollection(
+            annual_collection.set("dist_dir", dist_dir)
+        )
+    monkeypatch.setattr(
+        ee_session.Algorithms.TemporalSegmentation,
+        "LandTrendr",
+        MagicMock(return_value=image),
+    )
+
+    assert run_landtrendr(annual_collection).get("dist_dir").getInfo() == dist_dir
+
+
+def _fake_lt(ee_session, dist_dir_property):
+    """LandTrendr-shaped image: loss-positive 0.1 -> 0.5 -> 0.2 over 2000-2002, all vertices."""
+    from eetools.constants import LANDTRENDR_DIST_DIR_PROPERTY
+
+    lt = (
+        ee_session.Image(
+            ee_session.Array(
+                [[2000, 2001, 2002], [0.1, 0.5, 0.2], [0.1, 0.5, 0.2], [1, 1, 1]]
+            )
+        )
+        .rename("LandTrendr")
+        .addBands(ee_session.Image.constant(0.1).rename("rmse"))
+    )
+    if dist_dir_property is None:
+        return lt
+    return ee_session.Image(lt.set(LANDTRENDR_DIST_DIR_PROPERTY, dist_dir_property))
+
+
+@pytest.mark.ee
+@pytest.mark.parametrize(
+    ("dist_dir_property", "dist_dir", "expected"),
+    [(1, None, 0.4), (None, None, -0.4), (1, -1, -0.4)],
+)
+def test_get_segment_data_dist_dir(
+    ee_session: ModuleType,
+    point: "ee.Geometry",
+    dist_dir_property: int | None,
+    dist_dir: int | None,
+    expected: float,
+) -> None:
+    from eetools.landtrendr.outputs import get_segment_data
+
+    lt = _fake_lt(ee_session, dist_dir_property)
+    segment_data = get_segment_data(lt, dist_dir).rename("segments")
+    pixel = segment_data.reduceRegion(ee_session.Reducer.first(), point, 1)
+    # The constant image covers the reduction region.
+    segments = cast(list[list[float]], pixel.get("segments").getInfo())
+    assert segments[4][0] == pytest.approx(expected)
+
+
+@pytest.mark.ee
+@pytest.mark.parametrize("dist_dir_property", [1, None])
+@pytest.mark.parametrize(
+    "case", [("loss", 2001, 0.4), ("gain", 2002, 0.3)], ids=["loss", "gain"]
+)
+def test_get_change_map_dist_dir_loss_is_loss_positive_rise(
+    ee_session, first_value, dist_dir_property, case
+):
+    from eetools.landtrendr.outputs import get_change_map
+
+    # The loss-positive series rises (loss) then falls (gain), whatever the index's
+    # natural direction (BSI: +1, NBR/absent: -1).
+    delta, yod, mag = case
+    lt = _fake_lt(ee_session, dist_dir_property)
+    change = get_change_map(
+        lt, {"delta": delta, "mmu": {"checked": False, "value": 11}}
+    )
+    assert first_value(change, "yod") == yod
+    assert first_value(change, "mag") == pytest.approx(mag)
+
+
 @pytest.mark.ee
 def test_medoid_composite_picks_median_closest(ee_session, first_value):
     from eetools.landtrendr.collection import medoid_composite

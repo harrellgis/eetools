@@ -7,8 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- `get_segment_data` and `get_change_map` default to the segmentation index's orientation carried on the LandTrendr output (`build_landtrendr_collection` → `run_landtrendr`), so BSI and other +1 runs parse correctly without `dist_dir=1`. Images without the property still default to −1 (#64).
+
 ### Fixed
 - `int16` exports now round unscaled float bands such as `obs_doy_median` instead of truncating them. Stored values can change when these bands are re-exported. `params_hash` is unchanged, and integer bands are unaffected (#63).
+- `get_change_map` selected gains as `delta="loss"` (and losses as `"gain"`) for +1 indices such as BSI, even with `dist_dir=1` passed; loss is now a rise in the loss-positive series for every index (#64).
 
 ## [0.25.1] - 2026-12-03
 

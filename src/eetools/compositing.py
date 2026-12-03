@@ -16,18 +16,16 @@ from eetools.constants import (
 )
 from eetools.utils import get_season_window, validate_season_months
 
+_PERCENTILE_RE = re.compile(r"p([1-9][0-9]?)")
+
 # --------------------------------------------------------------------------- #
 # Private helpers                                                              #
 # --------------------------------------------------------------------------- #
 
 
-def _match_percentile(composite_stat: str) -> re.Match[str] | None:
-    return re.fullmatch(r"p([1-9][0-9]?)", composite_stat)
-
-
 def _validate_composite_stat(composite_stat: str) -> None:
     valid = {"mean", "median", "sum", "max", "min"}
-    if composite_stat not in valid and not _match_percentile(composite_stat):
+    if composite_stat not in valid and not _PERCENTILE_RE.fullmatch(composite_stat):
         raise ValueError(
             f"composite_stat must be one of {sorted(valid)} or 'pNN' (percentile, NN 1–99)"
         )
@@ -44,7 +42,7 @@ def _apply_stat(collection: ee.ImageCollection, composite_stat: str) -> ee.Image
         return collection.max()
     if composite_stat == "min":
         return collection.min()
-    percentile = _match_percentile(composite_stat)
+    percentile = _PERCENTILE_RE.fullmatch(composite_stat)
     if percentile:
         reducer = ee.Reducer.percentile([int(percentile[1])])
         return collection.reduce(reducer).regexpRename(f"_{composite_stat}$", "")
@@ -170,7 +168,7 @@ def build_composite(
         ee.Image of the composited bands, then the requested QA bands (``clear_count`` uint16, masked where 0; ``obs_doy_*`` float).
 
     Raises:
-        ValueError: If composite_stat is not 'mean', 'median', 'sum', 'max', 'min', or 'pNN' (percentile, NN 1–99), qa_layers names an unknown layer, or ``"gap"`` is requested.
+        ValueError: If composite_stat is invalid, qa_layers names an unknown layer, or ``"gap"`` is requested.
     """
     _validate_composite_stat(composite_stat)
     layers = _resolve_qa_layers(add_clear_count, qa_layers)
@@ -368,7 +366,7 @@ def build_period_stack(
         ee.Image with the bands of :func:`period_stack_band_names`, period by period. Composite, ``obs_doy_*`` and ``obs_gap_max`` bands are float; ``clear_count`` bands are uint16.
 
     Raises:
-        ValueError: If composite_stat is invalid (use 'pNN' for percentiles with NN 1–99), bands or periods are empty, period labels repeat, band_name lacks a placeholder, or qa_layers names an unknown layer.
+        ValueError: If composite_stat is invalid, bands or periods are empty, period labels repeat, band_name lacks a placeholder, or qa_layers names an unknown layer.
     """
     _validate_composite_stat(composite_stat)
     bands = list(bands)
@@ -582,7 +580,7 @@ def build_seasonal_composites(
         An ImageCollection carrying system:time_start, year, season, season_months, image_count, and composite_stat on each composite.
 
     Raises:
-        ValueError: If composite_stat is invalid (use 'pNN' for percentiles with NN 1–99) or season_months is not a pair with 1 ≤ start ≤ end ≤ 12.
+        ValueError: If composite_stat is invalid or season_months is not a pair with 1 ≤ start ≤ end ≤ 12.
     """
     _validate_composite_stat(composite_stat)
     layers = _resolve_qa_layers(add_clear_count, qa_layers)

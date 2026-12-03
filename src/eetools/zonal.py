@@ -321,7 +321,7 @@ def annual_region_table(
         regions_fc: Regions to reduce over.
         start_year: First year, inclusive.
         end_year: Last year, inclusive.
-        reducer: Single-output reducer to apply.
+        reducer: Single-input, single-output reducer to apply.
         scale: Reduction pixel scale in metres.
         value_name: Output column for the reduced value.
         id_property: Region property to copy into the region_id column.

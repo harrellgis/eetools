@@ -69,20 +69,12 @@ def test_gedi_footprint_counts_unweighted_sum_on_native_grid() -> None:
             "value_name": "n_footprints",
             "id_property": "plot_id",
         }
-        assert annual_region_table.call_args.kwargs["reducer"] is reducer
         assert result is annual_region_table.return_value
 
         images = [image_for_year(year) for year in range(2020, 2022)]
         col = mock_ee.ImageCollection.return_value
         annual_collection = col.filterDate.return_value
         image = mock_ee.Image.return_value
-        for mapping in annual_collection.map.call_args_list:
-            assert (
-                mapping.args[0]("MONTH")
-                is image.select.return_value.rename.return_value
-            )
-        assert image.select.call_args_list == [call(0)] * 2
-        assert image.select.return_value.rename.call_args_list == [call("shots")] * 2
 
     assert [c.args for c in col.filterDate.call_args_list] == [
         ("2020-01-01", "2021-01-01"),

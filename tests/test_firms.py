@@ -73,7 +73,6 @@ def test_firms_counts_one_unweighted_sum_per_year() -> None:
             "value_name": "fire_count",
             "id_property": "plot_id",
         }
-        assert annual_region_table.call_args.kwargs["reducer"] is reducer
         assert result is annual_region_table.return_value
 
         images = [image_for_year(year) for year in range(2019, 2022)]

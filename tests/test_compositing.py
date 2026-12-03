@@ -15,18 +15,23 @@ import pytest
 # --------------------------------------------------------------------------- #
 # Pure validation (no Earth Engine)
 # --------------------------------------------------------------------------- #
-@pytest.mark.parametrize("stat", ["mean", "median", "sum", "max", "min"])
+@pytest.mark.parametrize(
+    "stat", ["mean", "median", "sum", "max", "min", "p1", "p5", "p10", "p90", "p99"]
+)
 def test_validate_composite_stat_accepts_valid(stat: str) -> None:
     from eetools.compositing import _validate_composite_stat
 
     assert _validate_composite_stat(stat) is None
 
 
-def test_validate_composite_stat_rejects_invalid():
+@pytest.mark.parametrize(
+    "stat", ["p0", "p100", "p", "p10.5", "p010", "P10", "p-5", "bogus"]
+)
+def test_validate_composite_stat_rejects_invalid(stat: str) -> None:
     from eetools.compositing import _validate_composite_stat
 
-    with pytest.raises(ValueError, match="composite_stat"):
-        _validate_composite_stat("bogus")
+    with pytest.raises(ValueError, match="composite_stat.*pNN"):
+        _validate_composite_stat(stat)
 
 
 @pytest.mark.parametrize("stat", ["max", "min"])
@@ -38,6 +43,20 @@ def test_apply_stat_dispatches_extrema(stat: str) -> None:
 
     assert _apply_stat(collection, stat) is reducer.return_value
     reducer.assert_called_once_with()
+
+
+def test_apply_stat_dispatches_percentile(monkeypatch: pytest.MonkeyPatch) -> None:
+    from eetools import compositing
+
+    collection = MagicMock()
+    percentile = MagicMock()
+    monkeypatch.setattr(compositing.ee.Reducer, "percentile", percentile)
+    rename = collection.reduce.return_value.regexpRename
+
+    assert compositing._apply_stat(collection, "p10") is rename.return_value
+    percentile.assert_called_once_with([10])
+    collection.reduce.assert_called_once_with(percentile.return_value)
+    rename.assert_called_once_with("_p10$", "")
 
 
 @pytest.mark.parametrize(
@@ -76,6 +95,20 @@ def test_apply_stat_extrema(
 
     out = _apply_stat(timed_collection, stat)
     assert first_value(out, "b") == pytest.approx(expected)
+
+
+@pytest.mark.ee
+@pytest.mark.parametrize(("stat", "expected"), [("p1", 0.2), ("p99", 0.6)])
+def test_apply_stat_percentile(
+    timed_collection: ee.ImageCollection,
+    first_value: Callable[[ee.Image, str], float],
+    stat: str,
+    expected: float,
+) -> None:
+    from eetools.compositing import _apply_stat
+
+    out = _apply_stat(timed_collection, stat)
+    assert first_value(out, "b") == pytest.approx(expected, abs=0.01)
 
 
 @pytest.mark.ee

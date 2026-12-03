@@ -21,7 +21,7 @@ from eetools.utils import get_season_window, validate_season_months
 
 
 def _validate_composite_stat(composite_stat: str) -> None:
-    valid = {"mean", "median", "sum"}
+    valid = {"mean", "median", "sum", "max", "min"}
     if composite_stat not in valid:
         raise ValueError(f"composite_stat must be one of {sorted(valid)}")
 
@@ -33,6 +33,10 @@ def _apply_stat(collection: ee.ImageCollection, composite_stat: str) -> ee.Image
         return collection.median()
     if composite_stat == "sum":
         return collection.sum()
+    if composite_stat == "max":
+        return collection.max()
+    if composite_stat == "min":
+        return collection.min()
     raise ValueError(f"Unsupported composite_stat: {composite_stat}")
 
 
@@ -146,7 +150,7 @@ def build_composite(
     Args:
         collection: Images to composite.
         bands: Bands to select before compositing.
-        composite_stat: 'mean', 'median' (default) or 'sum'.
+        composite_stat: 'mean', 'median' (default), 'sum', 'max' or 'min'.
         add_clear_count: Add uint16 ``clear_count``, unmasked observations of the first band per pixel (cloud-free
             observations for a cloud-masked collection); same as ``"clear_count"`` in ``qa_layers``.
         qa_layers: ``"clear_count"`` and/or ``"doy"`` (see :func:`build_period_stack`); without a window ``obs_doy_*`` is the calendar day of year (restarts at 1 on 1 January). ``"gap"`` needs a window and is not available here.
@@ -155,7 +159,7 @@ def build_composite(
         ee.Image of the composited bands, then the requested QA bands (``clear_count`` uint16, masked where 0; ``obs_doy_*`` float).
 
     Raises:
-        ValueError: If composite_stat is not 'mean', 'median', or 'sum', qa_layers names an unknown layer, or ``"gap"`` is requested.
+        ValueError: If composite_stat is not 'mean', 'median', 'sum', 'max', or 'min', qa_layers names an unknown layer, or ``"gap"`` is requested.
     """
     _validate_composite_stat(composite_stat)
     layers = _resolve_qa_layers(add_clear_count, qa_layers)
@@ -343,7 +347,7 @@ def build_period_stack(
         collection: Images to composite (e.g. a cloud-masked Sentinel-2 collection); each needs ``system:time_start`` for "doy"/"gap".
         bands: Bands to composite, in output order; the QA layers are computed on the first band's mask (its clear observations).
         periods: (label, start, end) per period, end exclusive; dates as 'YYYY-MM-DD' strings or ee.Date. Labels must be unique and are written into the band names.
-        composite_stat: 'mean', 'median' (default) or 'sum'; an empty period or a pixel without a clear observation is masked.
+        composite_stat: 'mean', 'median' (default), 'sum', 'max' or 'min'; an empty period or a pixel without a clear observation is masked.
         add_clear_count: Add a uint16 ``clear_count`` band per period (0 where no clear observation); same as ``"clear_count"`` in ``qa_layers``.
         band_name: Format string for output band names, with ``{band}`` and ``{label}`` (default ``PERIOD_BAND_NAME``, ``{band}_{label}``); QA bands are named the same way.
         qa_layers: Any of ``COMPOSITE_QA_LAYERS``: ``"clear_count"``; ``"doy"`` (``obs_doy_median/min/max`` of clear observations, day 1 = 1 January of the period's start year, continuing past 365/366; not "the date of the median value", about one extra band of cost);
@@ -488,7 +492,7 @@ def build_period_composites(
         start_date: Compositing start date as a string or ee.Date.
         end_date: Compositing end date as a string or ee.Date.
         temporal_scale: Temporal aggregation window; either 'annual' or 'monthly' (default 'annual').
-        composite_stat: Statistic used to combine images within each window; one of 'mean', 'median', or 'sum' (default 'median').
+        composite_stat: Statistic used to combine images within each window; one of 'mean', 'median', 'sum', 'max', or 'min' (default 'median').
         add_clear_count: Add a uint16 'clear_count' band per composite: the number of unmasked observations of the first band in ``bands`` per pixel in that period (image_count only counts scenes). Same as ``"clear_count"`` in ``qa_layers``.
         qa_layers: Per-pixel QA layers per composite (see :func:`build_period_stack`): ``"clear_count"``, ``"doy"`` (day counted from 1 January of the window's year) and ``"gap"`` (bounded by the window).
         months_per_period: Positive month count for monthly windows, which can extend past end_date; must be 1 for annual composites.
@@ -559,7 +563,7 @@ def build_seasonal_composites(
         end_year: Last year to process, inclusive.
         season_months: Inclusive 1-based (start, end) months in one calendar year (e.g. (3, 5)); cross-year seasons are not supported.
         season_name: Label stored as the 'season' property (e.g. 'wet', 'dry').
-        composite_stat: 'mean', 'median' (default), or 'sum'.
+        composite_stat: 'mean', 'median' (default), 'sum', 'max', or 'min'.
         add_clear_count: Include uint16 'clear_count', the per-pixel count of unmasked observations of the first band in the season, equivalent to requesting 'clear_count' in qa_layers.
         qa_layers: Per-pixel layers from :func:`build_period_stack`: 'clear_count', 'doy' (calendar day of year), and 'gap' (bounded by the season window).
 

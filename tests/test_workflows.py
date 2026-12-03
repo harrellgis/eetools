@@ -212,7 +212,7 @@ def test_run_site_timeseries_rejects_bad_composite_stat():
                 export_folder="f",
                 file_prefix="p",
                 scale=30,
-                composite_stat="max",
+                composite_stat="bogus",
             )
 
 
@@ -297,7 +297,7 @@ def test_run_seasonal_site_timeseries_rejects_bad_composite_stat():
                 export_folder="f",
                 file_prefix="p",
                 scale=30,
-                composite_stat="max",
+                composite_stat="bogus",
             )
 
 

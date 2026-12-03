@@ -1,6 +1,6 @@
 """Tests for the FIRMS active-fire builder and per-region annual counts."""
 
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 import pytest
 
@@ -48,13 +48,36 @@ def test_firms_counts_rejects_bad_args(kwargs, match):
     get_firms.assert_not_called()
 
 
-def test_firms_counts_one_unweighted_sum_per_year():
+def test_firms_counts_one_unweighted_sum_per_year() -> None:
     with (
         patch.object(firms, "ee") as mock_ee,
         patch.object(firms, "get_firms") as get_firms,
+        patch.object(firms, "annual_region_table") as annual_region_table,
     ):
-        firms.firms_counts("REGIONS", 2019, 2021, scale=1000, min_confidence=50)
-    regions = mock_ee.FeatureCollection.return_value
+        result = firms.firms_counts(
+            "REGIONS", 2019, 2021, scale=1000, min_confidence=50, id_property="plot_id"
+        )
+        annual_region_table.assert_called_once()
+        image_for_year, regions, start_year, end_year = (
+            annual_region_table.call_args.args
+        )
+        assert (regions, start_year, end_year) == (
+            mock_ee.FeatureCollection.return_value,
+            2019,
+            2021,
+        )
+        reducer = mock_ee.Reducer.sum.return_value.unweighted.return_value
+        assert annual_region_table.call_args.kwargs == {
+            "reducer": reducer,
+            "scale": 1000,
+            "value_name": "fire_count",
+            "id_property": "plot_id",
+        }
+        assert annual_region_table.call_args.kwargs["reducer"] is reducer
+        assert result is annual_region_table.return_value
+
+        images = [image_for_year(year) for year in range(2019, 2022)]
+
     # A non-zero error margin, so planar (projected-CRS) regions work.
     regions.geometry.assert_called_once_with(constants.REGION_BOUNDS_MAX_ERROR_M)
     regions.geometry.return_value.bounds.assert_called_once_with(
@@ -73,15 +96,10 @@ def test_firms_counts_one_unweighted_sum_per_year():
         ("2021-01-01", "2022-01-01"),
     ]
     total = fires.filterDate.return_value.sum.return_value
-    total.unmask.assert_called_with(0, False)
-    reduce_kwargs = (
-        total.unmask.return_value.rename.return_value.reduceRegions.call_args.kwargs
-    )
-    assert reduce_kwargs["scale"] == 1000
-    assert (
-        reduce_kwargs["reducer"]
-        is mock_ee.Reducer.sum.return_value.unweighted.return_value
-    )
+    assert total.unmask.call_args_list == [call(0, False)] * 3
+    rename = total.unmask.return_value.rename
+    assert rename.call_args_list == [call(constants.FIRMS_FIRE_BAND)] * 3
+    assert images == [rename.return_value] * 3
 
 
 @pytest.mark.ee

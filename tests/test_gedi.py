@@ -1,6 +1,6 @@
 """Tests for the GEDI L4A/L2A monthly builders and footprint counts."""
 
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 import pytest
 
@@ -45,21 +45,54 @@ def test_gedi_footprint_counts_rejects_bad_args(args, kwargs, match):
         gedi.gedi_footprint_counts("COL", "REGIONS", *args, **kwargs)
 
 
-def test_gedi_footprint_counts_unweighted_sum_on_native_grid():
-    with patch.object(gedi, "ee") as mock_ee:
-        gedi.gedi_footprint_counts("COL", "REGIONS", 2020, 2021, scale=25)
-    col = mock_ee.ImageCollection.return_value
+def test_gedi_footprint_counts_unweighted_sum_on_native_grid() -> None:
+    with (
+        patch.object(gedi, "ee") as mock_ee,
+        patch.object(gedi, "annual_region_table") as annual_region_table,
+    ):
+        result = gedi.gedi_footprint_counts(
+            "COL", "REGIONS", 2020, 2021, scale=25, id_property="plot_id"
+        )
+        annual_region_table.assert_called_once()
+        image_for_year, regions, start_year, end_year = (
+            annual_region_table.call_args.args
+        )
+        assert (regions, start_year, end_year) == (
+            mock_ee.FeatureCollection.return_value,
+            2020,
+            2021,
+        )
+        reducer = mock_ee.Reducer.sum.return_value.unweighted.return_value
+        assert annual_region_table.call_args.kwargs == {
+            "reducer": reducer,
+            "scale": 25,
+            "value_name": "n_footprints",
+            "id_property": "plot_id",
+        }
+        assert annual_region_table.call_args.kwargs["reducer"] is reducer
+        assert result is annual_region_table.return_value
+
+        images = [image_for_year(year) for year in range(2020, 2022)]
+        col = mock_ee.ImageCollection.return_value
+        annual_collection = col.filterDate.return_value
+        image = mock_ee.Image.return_value
+        for mapping in annual_collection.map.call_args_list:
+            assert (
+                mapping.args[0]("MONTH")
+                is image.select.return_value.rename.return_value
+            )
+        assert image.select.call_args_list == [call(0)] * 2
+        assert image.select.return_value.rename.call_args_list == [call("shots")] * 2
+
     assert [c.args for c in col.filterDate.call_args_list] == [
         ("2020-01-01", "2021-01-01"),
         ("2021-01-01", "2022-01-01"),
     ]
-    counts = col.filterDate.return_value.map.return_value.count.return_value
-    counts.unmask.assert_called_with(0, False)
+    counts = annual_collection.map.return_value.count.return_value
+    assert counts.unmask.call_args_list == [call(0, False)] * 2
     pinned = counts.unmask.return_value.setDefaultProjection
-    pinned.assert_called_with(mock_ee.Image.return_value.projection.return_value)
-    kwargs = pinned.return_value.reduceRegions.call_args.kwargs
-    assert kwargs["scale"] == 25
-    assert kwargs["reducer"] is mock_ee.Reducer.sum.return_value.unweighted.return_value
+    assert pinned.call_args_list == [call(image.projection.return_value)] * 2
+    assert images == [pinned.return_value] * 2
 
 
 @pytest.mark.ee

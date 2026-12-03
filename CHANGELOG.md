@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - `composite_stat` accepts 'pNN' percentiles (NN 1–99), preserving input band names, in `build_composite`, `build_period_composites`, `build_seasonal_composites`, `build_period_stack` and the site-timeseries workflows (#72).
+- `utils.percentile_scale(image, band_name, low, high, *, region, scale, tile_scale=4)`: rescale a band to 0-1 between its regional percentiles, clamped; masked when the two percentiles are equal (#65)
 - `vectors.geodataframe_to_features` converts in-memory GeoDataFrames to Earth Engine feature collections with optional feature IDs, projection, and geodesic edges (#75).
 
 ## [0.24.0] - 2026-12-03

@@ -2,7 +2,7 @@
 
 from eetools._config import configure, get_project
 
-__version__ = "0.20.0"
+__version__ = "0.21.0"
 __all__ = ["configure", "initialize", "get_project", "__version__"]
 
 

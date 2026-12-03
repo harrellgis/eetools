@@ -56,14 +56,22 @@ def _composite(
 
 
 def _time_windows(
-    start_date: ee.Date, end_date: ee.Date, temporal_scale: str
+    start_date: str | ee.Date,
+    end_date: str | ee.Date,
+    temporal_scale: str,
+    months_per_period: int = 1,
 ) -> ee.FeatureCollection:
-    start_date = ee.Date(start_date)
-    end_date = ee.Date(end_date)
+    if type(months_per_period) is not int or months_per_period < 1:
+        raise ValueError("months_per_period must be an integer >= 1")
+    if temporal_scale == "annual" and months_per_period != 1:
+        raise ValueError("months_per_period must be 1 for annual composites")
+
+    start = ee.Date(start_date)
+    end = ee.Date(end_date)
 
     if temporal_scale == "annual":
-        start_year = ee.Number.parse(start_date.format("YYYY"))
-        end_year = ee.Number.parse(end_date.advance(-1, "day").format("YYYY"))
+        start_year = ee.Number.parse(start.format("YYYY"))
+        end_year = ee.Number.parse(end.advance(-1, "day").format("YYYY"))
         offsets = ee.List.sequence(0, end_year.subtract(start_year))
 
         def make_window(offset: ee.Number) -> ee.Feature:
@@ -86,19 +94,17 @@ def _time_windows(
         # (~30.44 days) and truncates — dropping the final window whenever the
         # span includes 31-day months. advance(-1, "day") makes the end
         # exclusive, mirroring the annual branch.
-        last_day = end_date.advance(-1, "day")
-        start_months = (
-            ee.Number(start_date.get("year")).multiply(12).add(start_date.get("month"))
-        )
+        last_day = end.advance(-1, "day")
+        start_months = ee.Number(start.get("year")).multiply(12).add(start.get("month"))
         end_months = (
             ee.Number(last_day.get("year")).multiply(12).add(last_day.get("month"))
         )
         n_months = end_months.subtract(start_months).add(1)
-        offsets = ee.List.sequence(0, n_months.subtract(1))
+        offsets = ee.List.sequence(0, n_months.subtract(1), months_per_period)
 
         def make_window(offset: ee.Number) -> ee.Feature:
             offset = ee.Number(offset)
-            window_start = start_date.advance(offset, "month")
+            window_start = start.advance(offset, "month")
             return ee.Feature(
                 None,
                 {
@@ -468,9 +474,9 @@ def build_period_composites(
     composite_stat: str = "median",
     add_clear_count: bool = False,
     qa_layers: Sequence[str] = (),
+    months_per_period: int = 1,
 ) -> ee.ImageCollection:
-    """Build annual or monthly composites from an ImageCollection, producing one
-    composite per period with data.
+    """Build one composite per annual or monthly period with data.
 
     Args:
         collection: ee.ImageCollection to composite.
@@ -481,17 +487,16 @@ def build_period_composites(
         composite_stat: Statistic used to combine images within each window; one of 'mean', 'median', or 'sum' (default 'median').
         add_clear_count: Add a uint16 'clear_count' band per composite: the number of unmasked observations of the first band in ``bands`` per pixel in that period (image_count only counts scenes). Same as ``"clear_count"`` in ``qa_layers``.
         qa_layers: Per-pixel QA layers per composite (see :func:`build_period_stack`): ``"clear_count"``, ``"doy"`` (day counted from 1 January of the window's year) and ``"gap"`` (bounded by the window).
+        months_per_period: Positive month count for monthly windows, which can extend past end_date; must be 1 for annual composites.
 
     Returns:
-        ee.ImageCollection of composite images, one per period with data (empty periods are dropped), each with date, year, month, day, image_count, temporal_scale, and composite_stat properties.
+        ee.ImageCollection of nonempty composites with date, year, month, day, image_count, temporal_scale, composite_stat, and months_per_period properties.
     """
     _validate_composite_stat(composite_stat)
     layers = _resolve_qa_layers(add_clear_count, qa_layers)
 
+    windows = _time_windows(start_date, end_date, temporal_scale, months_per_period)
     collection = ee.ImageCollection(collection).select(bands)
-    start = ee.Date(start_date)
-    end = ee.Date(end_date)
-    windows = _time_windows(start, end, temporal_scale)
 
     def make_composite(feature: ee.Feature) -> ee.Image:
         feature = ee.Feature(feature)
@@ -499,7 +504,7 @@ def build_period_composites(
         window_end = (
             window_start.advance(1, "year")
             if temporal_scale == "annual"
-            else window_start.advance(1, "month")
+            else window_start.advance(months_per_period, "month")
         )
         subset = collection.filterDate(window_start, window_end)
         image_count = subset.size()
@@ -519,6 +524,7 @@ def build_period_composites(
                         "day": feature.get("day"),
                         "image_count": image_count,
                         "temporal_scale": temporal_scale,
+                        "months_per_period": months_per_period,
                         "composite_stat": composite_stat,
                     }
                 ),

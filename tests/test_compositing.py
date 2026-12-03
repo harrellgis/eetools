@@ -25,6 +25,19 @@ def test_validate_composite_stat_rejects_invalid():
         _validate_composite_stat("max")
 
 
+@pytest.mark.parametrize(
+    "temporal_scale, months_per_period",
+    [("monthly", 0), ("monthly", 1.5), ("annual", 3)],
+)
+def test_time_windows_rejects_invalid_months_per_period(
+    temporal_scale, months_per_period
+):
+    from eetools.compositing import _time_windows
+
+    with pytest.raises(ValueError, match="months_per_period"):
+        _time_windows("2020-01-01", "2021-01-01", temporal_scale, months_per_period)
+
+
 # --------------------------------------------------------------------------- #
 # Earth Engine graph builders
 # --------------------------------------------------------------------------- #
@@ -91,6 +104,22 @@ def test_time_windows_monthly_single_31_day_month(ee_session):
 
 
 @pytest.mark.ee
+@pytest.mark.parametrize(
+    "end_date, expected_months", [("2021-01-01", [1, 4, 7, 10]), ("2020-05-01", [1, 4])]
+)
+def test_time_windows_monthly_quarterly(ee_session, end_date, expected_months):
+    from eetools.compositing import _time_windows
+
+    windows = _time_windows(
+        ee_session.Date("2020-01-01"),
+        ee_session.Date(end_date),
+        "monthly",
+        months_per_period=3,
+    )
+    assert windows.aggregate_array("month").getInfo() == expected_months
+
+
+@pytest.mark.ee
 def test_time_windows_rejects_bad_scale(ee_session):
     from eetools.compositing import _time_windows
 
@@ -117,6 +146,27 @@ def test_build_period_composites_annual(ee_session, timed_collection):
     assert first.get("year").getInfo() == 2020
     assert first.get("temporal_scale").getInfo() == "annual"
     assert first.get("composite_stat").getInfo() == "median"
+    assert first.get("months_per_period").getInfo() == 1
+
+
+@pytest.mark.ee
+def test_build_period_composites_quarterly(ee_session, timed_collection, first_value):
+    from eetools.compositing import build_period_composites
+
+    composites = build_period_composites(
+        timed_collection,
+        bands=["b"],
+        start_date="2020-01-01",
+        end_date="2020-05-01",
+        temporal_scale="monthly",
+        months_per_period=3,
+    )
+    assert composites.size().getInfo() == 1
+    first = ee_session.Image(composites.first())
+    assert first.get("month").getInfo() == 4
+    assert first.get("months_per_period").getInfo() == 3
+    assert first.get("temporal_scale").getInfo() == "monthly"
+    assert first_value(first, "b") == pytest.approx(0.2)
 
 
 # --------------------------------------------------------------------------- #

@@ -4,6 +4,9 @@ These guard against the kind of typo that would otherwise only surface as an
 opaque Earth Engine error deep inside a collection build.
 """
 
+import subprocess
+import sys
+
 import pytest
 
 from eetools import constants as C
@@ -16,6 +19,14 @@ BAND_MAP_CASES = [
     pytest.param(C.L8_BAND_MAP, C.L8_BANDS, id="landsat8"),
     pytest.param(C.HLS_BAND_MAP, C.HLS_COMMON_BANDS, id="hls"),
 ]
+
+
+@pytest.mark.parametrize("module", ["eetools.constants", "eetools._config"])
+def test_import_does_not_load_earth_engine(module: str) -> None:
+    subprocess.run(
+        [sys.executable, "-c", f"import sys, {module}; assert 'ee' not in sys.modules"],
+        check=True,
+    )
 
 
 @pytest.mark.parametrize("band_map, source_bands", BAND_MAP_CASES)

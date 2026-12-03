@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- `import eetools` no longer loads the Earth Engine client: `ee` is imported inside `initialize()`, so `eetools.constants` and `eetools._config` import without it (#140)
+
 ## [0.20.0] - 2026-12-02
 
 ### Changed

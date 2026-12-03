@@ -1,7 +1,5 @@
 """Eetools — reusable Google Earth Engine utilities for environmental remote sensing."""
 
-import ee
-
 from eetools._config import configure, get_project
 
 __version__ = "0.20.0"
@@ -18,6 +16,8 @@ def initialize(project: str | None = None, **kwargs) -> None:
     Returns:
         None. Initializes the Earth Engine session with the resolved project ID.
     """
+    import ee
+
     if project is not None:
         configure(project=project)
 

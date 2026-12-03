@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `composite_stat` accepts 'pNN' percentiles (NN 1–99), preserving input band names, in `build_composite`, `build_period_composites`, `build_seasonal_composites`, `build_period_stack` and the site-timeseries workflows (#72).
+
 ## [0.24.0] - 2026-12-03
 
 ### Added

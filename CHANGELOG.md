@@ -7,8 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-03
+
 ### Changed
-- Default VECEA and SoilGrids WRB asset paths now follow the configured Earth Engine project (#157).
+- Default VECEA and SoilGrids WRB asset paths now follow the configured Earth Engine project (#157). With no project configured and no `EETOOLS_VECEA_ASSET` / `EETOOLS_SOILGRIDS_WRB_ASSET`, `resolve_asset_id` raises `ValueError`: call `eetools.initialize(project=...)` / `configure(project=...)`, set the variable, or pass `asset_id=`.
 
 ## [0.22.0] - 2026-12-03
 

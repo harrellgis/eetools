@@ -643,6 +643,10 @@ LANDTRENDR_DIST_DIR = {
     "BAIS2": 1,
 }
 
+# Property carrying the segmentation index's dist_dir from the collection to the LandTrendr
+# output, so the output parsers restore natural sign without the caller passing it.
+LANDTRENDR_DIST_DIR_PROPERTY = "dist_dir"
+
 # Internal FTV band name build_landtrendr_collection always adds (a duplicate of the
 # segmentation index, natural-signed) so get_fitted_stack(index=None) can recover the
 # segmentation index's own DENSE annual fitted trajectory via the FTV mechanism, instead of

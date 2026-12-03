@@ -1,6 +1,9 @@
 import ee
 
-from eetools.constants import LANDTRENDR_DEFAULT_RUN_PARAMS
+from eetools.constants import (
+    LANDTRENDR_DEFAULT_RUN_PARAMS,
+    LANDTRENDR_DIST_DIR_PROPERTY,
+)
 from eetools.landtrendr.collection import build_landtrendr_collection
 
 
@@ -31,11 +34,14 @@ def run_landtrendr(
         run_params: Optional overrides for the 8 run parameters (merged over the defaults).
 
     Returns:
-        ee.Image LandTrendr output (an array image with the 'LandTrendr' segmentation band, 'rmse', and any '<band>_fit' FTV bands).
+        LandTrendr array image ('LandTrendr', 'rmse', any '<band>_fit' bands) carrying the collection's dist_dir property.
     """
     params = resolve_run_params(run_params)
     params["timeSeries"] = annual_collection
-    return ee.Algorithms.TemporalSegmentation.LandTrendr(**params)
+    lt = ee.Algorithms.TemporalSegmentation.LandTrendr(**params)
+    return ee.Image(
+        lt.copyProperties(annual_collection, [LANDTRENDR_DIST_DIR_PROPERTY])
+    )
 
 
 def run_landtrendr_from_aoi(

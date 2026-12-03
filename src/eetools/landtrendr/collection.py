@@ -9,6 +9,7 @@ from eetools.constants import (
     LANDTRENDR_COMMON_BANDS,
     LANDTRENDR_DEFAULT_DIST_DIR,
     LANDTRENDR_DIST_DIR,
+    LANDTRENDR_DIST_DIR_PROPERTY,
     LANDTRENDR_SEGMENTATION_SELF_BAND,
     LANDTRENDR_SENSORS,
     ROY_OLI_TO_ETM_INTERCEPTS,
@@ -163,17 +164,15 @@ def build_landtrendr_collection(
         aoi: Area to composite.
         start_year: First composite year (inclusive).
         end_year: Last composite year (inclusive).
-        segmentation_index: INDEX_REGISTRY name supported by LANDTRENDR_BAND_MAP (default NBR).
-            Band 1 is the segmented band, loss-positive via ``LANDTRENDR_DIST_DIR[index]`` (else DIST_DIR).
-        ftv_indices: Additional natural-signed fit-to-vertices indices (None adds none).
-            Use INDEX_REGISTRY names supported by LANDTRENDR_BAND_MAP, excluding segmentation_index.
+        segmentation_index: INDEX_REGISTRY name supported by LANDTRENDR_BAND_MAP (default NBR), segmented loss-positive.
+        ftv_indices: Additional natural-signed fit-to-vertices indices, excluding segmentation_index (None adds none).
         start_day: Inclusive season start (MM-DD), January 1 by default.
-        end_day: Inclusive season end (MM-DD), December 31 by default.
-            An end before start_day falls in the following year.
+        end_day: Inclusive season end (MM-DD), in the next year if before start_day.
         sensors: Landsat sensors to fuse (default all of L5/L7/L8/L9).
 
     Returns:
-        Time-sorted series with bands [segmentation_index, LANDTRENDR_SEGMENTATION_SELF_BAND (natural sign), *ftv_indices].
+        Time-sorted series with bands [segmentation_index, LANDTRENDR_SEGMENTATION_SELF_BAND (natural sign), *ftv_indices],
+        carrying the segmentation index's orientation as the LANDTRENDR_DIST_DIR_PROPERTY property.
 
     Raises:
         ValueError: If start_year > end_year, an FTV index duplicates the segmentation index,
@@ -203,4 +202,9 @@ def build_landtrendr_collection(
         )
 
     images = [_annual_lt_image(y) for y in range(start_year, end_year + 1)]
-    return ee.ImageCollection(images).sort("system:time_start")
+    dist_dir = LANDTRENDR_DIST_DIR.get(segmentation_index, LANDTRENDR_DEFAULT_DIST_DIR)
+    return ee.ImageCollection(
+        ee.ImageCollection(images)
+        .sort("system:time_start")
+        .set(LANDTRENDR_DIST_DIR_PROPERTY, dist_dir)
+    )

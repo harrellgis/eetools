@@ -5,6 +5,9 @@ are checked deterministically on synthetic constant images. The end-to-end build
 and output parsers hit the real Landsat archive and are marked slow.
 """
 
+from types import ModuleType
+from unittest.mock import MagicMock
+
 import pytest
 
 
@@ -83,9 +86,87 @@ def test_segmentation_band_rejects_red_edge_index():
         _segmentation_band(None, "CIred_edge")
 
 
+@pytest.mark.parametrize(("index", "dist_dir"), [("BSI", 1), ("NBR", -1)])
+def test_build_landtrendr_collection_sets_dist_dir(
+    monkeypatch: pytest.MonkeyPatch, index: str, dist_dir: int
+) -> None:
+    from eetools.landtrendr import collection
+
+    ee_mock = MagicMock()
+    monkeypatch.setattr(collection, "ee", ee_mock)
+    monkeypatch.setattr(collection, "build_annual_composite", MagicMock())
+    monkeypatch.setattr(collection, "_segmentation_band", MagicMock())
+    monkeypatch.setattr(collection, "_natural_index", MagicMock())
+
+    collection.build_landtrendr_collection(MagicMock(), 2020, 2020, index)
+
+    sort = ee_mock.ImageCollection.return_value.sort
+    sort.assert_called_once_with("system:time_start")
+    sort.return_value.set.assert_called_once_with("dist_dir", dist_dir)
+
+
+def test_run_landtrendr_copies_dist_dir(monkeypatch: pytest.MonkeyPatch) -> None:
+    from eetools.landtrendr import segmentation
+
+    ee_mock = MagicMock()
+    monkeypatch.setattr(segmentation, "ee", ee_mock)
+    annual_collection = MagicMock()
+    lt = ee_mock.Algorithms.TemporalSegmentation.LandTrendr.return_value
+
+    segmentation.run_landtrendr(annual_collection)
+
+    lt.copyProperties.assert_called_once_with(annual_collection, ["dist_dir"])
+
+
 # --------------------------------------------------------------------------- #
 # Building blocks (synthetic constant images)
 # --------------------------------------------------------------------------- #
+@pytest.mark.ee
+def test_build_landtrendr_collection_bsi_dist_dir(
+    ee_session: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from eetools.constants import LANDTRENDR_COMMON_BANDS
+    from eetools.landtrendr import collection
+
+    composite = ee_session.Image.constant([1, 2, 3, 4, 5, 6]).rename(
+        LANDTRENDR_COMMON_BANDS
+    )
+    composite = composite.set(
+        "system:time_start", ee_session.Date("2020-08-01").millis()
+    )
+    monkeypatch.setattr(
+        collection, "build_annual_composite", MagicMock(return_value=composite)
+    )
+
+    annual_collection = collection.build_landtrendr_collection(
+        ee_session.Geometry.Point([0, 0]), 2020, 2020, segmentation_index="BSI"
+    )
+
+    assert annual_collection.get("dist_dir").getInfo() == 1
+
+
+@pytest.mark.ee
+@pytest.mark.parametrize("dist_dir", [1, None])
+def test_run_landtrendr_dist_dir_property(
+    ee_session: ModuleType, monkeypatch: pytest.MonkeyPatch, dist_dir: int | None
+) -> None:
+    from eetools.landtrendr.segmentation import run_landtrendr
+
+    image = ee_session.Image.constant(0)
+    annual_collection = ee_session.ImageCollection([image])
+    if dist_dir is not None:
+        annual_collection = ee_session.ImageCollection(
+            annual_collection.set("dist_dir", dist_dir)
+        )
+    monkeypatch.setattr(
+        ee_session.Algorithms.TemporalSegmentation,
+        "LandTrendr",
+        MagicMock(return_value=image),
+    )
+
+    assert run_landtrendr(annual_collection).get("dist_dir").getInfo() == dist_dir
+
+
 @pytest.mark.ee
 def test_medoid_composite_picks_median_closest(ee_session, first_value):
     from eetools.landtrendr.collection import medoid_composite

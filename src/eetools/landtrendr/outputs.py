@@ -119,7 +119,7 @@ def get_change_map(
 
     Args:
         lt: LandTrendr output with 'LandTrendr' and 'rmse' bands.
-        change_params: Overrides to DEFAULT_CHANGE_PARAMS for change type, sort order, filters, and minimum mapping unit.
+        change_params: Overrides to DEFAULT_CHANGE_PARAMS (delta, sort: greatest/least/newest/oldest/fastest/slowest, year/mag/dur/preval filters applied when ``checked``, mmu).
         dist_dir: Loss-orientation factor. None reads the run's dist_dir property, falling back to DIST_DIR (−1).
 
     Returns:

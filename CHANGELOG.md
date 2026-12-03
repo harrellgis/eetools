@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `zonal.annual_region_table(image_for_year, regions_fc, start_year, end_year, *, reducer, scale, value_name, id_property="site_id", tile_scale=4)`: one geometry-free row `region_id, year, <value_name>` per region and year, from a per-year single-band image builder and any single-output reducer (#107)
+
+### Changed
+- `firms_counts` and `gedi_footprint_counts` build their tables with `annual_region_table`. Columns, values and row order are unchanged; their `reduceRegions` calls now pass `tileScale=4` (#107)
+
 ## [0.21.0] - 2026-12-03
 
 ### Changed

@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `vectors.geodataframe_to_features` converts in-memory GeoDataFrames to Earth Engine feature collections with optional feature IDs, projection, and geodesic edges (#75).
+
 ## [0.24.0] - 2026-12-03
 
 ### Added

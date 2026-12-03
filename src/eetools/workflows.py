@@ -120,7 +120,7 @@ def run_site_timeseries(
         export_folder: Drive folder for the output CSV.
         file_prefix: Filename prefix (no extension), also the EE task description.
         temporal_scale: 'annual' (default) or 'monthly'.
-        composite_stat: 'mean', 'median' (default) or 'sum' within each window.
+        composite_stat: 'mean', 'median' (default), 'sum', 'max' or 'min' within each window.
         reducers: Per-region reducer; None uses mean + stdDev + minMax (``image_collection_to_region_stats_fc``).
         scale: Required reduction scale in metres, an accuracy/EECU trade-off: native for site work (10 m S2,
             30 m HLS/Landsat, 250-500 m MODIS), one step coarser to save EECU, 100-250 m for large regions.
@@ -613,7 +613,7 @@ def run_seasonal_site_timeseries(
         season_name: Label stored as the ``season`` property (e.g. 'wet', 'dry').
         export_folder: Drive folder for the output CSV.
         file_prefix: Filename prefix (no extension), also the EE task description.
-        composite_stat: 'mean', 'median' (default) or 'sum' within each season window.
+        composite_stat: 'mean', 'median' (default), 'sum', 'max' or 'min' within each season window.
         reducers: Per-region reducer; None uses mean + stdDev + minMax.
         scale: Required reduction scale in metres; see :func:`run_site_timeseries` for guidance.
         image_properties: Image properties copied onto each feature; None copies all scalar properties.

@@ -5,14 +5,18 @@ the remaining functions build server-side graphs and are exercised on small
 synthetic constant collections under the ``ee`` marker.
 """
 
+from collections.abc import Callable
+from unittest.mock import MagicMock
+
+import ee
 import pytest
 
 
 # --------------------------------------------------------------------------- #
 # Pure validation (no Earth Engine)
 # --------------------------------------------------------------------------- #
-@pytest.mark.parametrize("stat", ["mean", "median", "sum"])
-def test_validate_composite_stat_accepts_valid(stat):
+@pytest.mark.parametrize("stat", ["mean", "median", "sum", "max", "min"])
+def test_validate_composite_stat_accepts_valid(stat: str) -> None:
     from eetools.compositing import _validate_composite_stat
 
     assert _validate_composite_stat(stat) is None
@@ -22,7 +26,18 @@ def test_validate_composite_stat_rejects_invalid():
     from eetools.compositing import _validate_composite_stat
 
     with pytest.raises(ValueError, match="composite_stat"):
-        _validate_composite_stat("max")
+        _validate_composite_stat("bogus")
+
+
+@pytest.mark.parametrize("stat", ["max", "min"])
+def test_apply_stat_dispatches_extrema(stat: str) -> None:
+    from eetools.compositing import _apply_stat
+
+    collection = MagicMock()
+    reducer = getattr(collection, stat)
+
+    assert _apply_stat(collection, stat) is reducer.return_value
+    reducer.assert_called_once_with()
 
 
 @pytest.mark.parametrize(
@@ -47,6 +62,20 @@ def test_apply_stat_mean(ee_session, timed_collection, first_value):
 
     out = _apply_stat(timed_collection, "mean")
     assert first_value(out, "b") == pytest.approx(0.4)
+
+
+@pytest.mark.ee
+@pytest.mark.parametrize(("stat", "expected"), [("max", 0.6), ("min", 0.2)])
+def test_apply_stat_extrema(
+    timed_collection: ee.ImageCollection,
+    first_value: Callable[[ee.Image, str], float],
+    stat: str,
+    expected: float,
+) -> None:
+    from eetools.compositing import _apply_stat
+
+    out = _apply_stat(timed_collection, stat)
+    assert first_value(out, "b") == pytest.approx(expected)
 
 
 @pytest.mark.ee
@@ -264,7 +293,7 @@ def test_build_seasonal_composites_rejects_invalid_stat():
             end_year=2021,
             season_months=(3, 5),
             season_name="wet",
-            composite_stat="max",
+            composite_stat="bogus",
         )
 
 
@@ -289,7 +318,7 @@ def test_build_composite_rejects_invalid_stat():
     from eetools.compositing import build_composite
 
     with pytest.raises(ValueError, match="composite_stat"):
-        build_composite(None, bands=["b"], composite_stat="max")  # type: ignore[arg-type]
+        build_composite(None, bands=["b"], composite_stat="bogus")  # type: ignore[arg-type]
 
 
 @pytest.mark.ee
@@ -486,7 +515,7 @@ def test_period_stack_band_names_qa_layers():
         ({"periods": []}, "periods"),
         ({"periods": [("p", "2021-01-01", "2022-01-01")] * 2}, "unique"),
         ({"band_name": "{band}"}, "band_name"),
-        ({"composite_stat": "max"}, "composite_stat"),
+        ({"composite_stat": "bogus"}, "composite_stat"),
         ({"qa_layers": ("cloud_distance",)}, "qa_layers"),
         ({"qa_layers": "doy"}, "qa_layers"),
     ],

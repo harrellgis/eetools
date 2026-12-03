@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-03
+
 ### Added
 - `composite_stat` accepts 'max' and 'min' in `build_composite`, `build_period_composites`, `build_seasonal_composites`, `build_period_stack` and the site-timeseries workflows (#73).
 

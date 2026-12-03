@@ -369,7 +369,8 @@ def export_daily_rainfall_table(
         end_date: End date (exclusive), YYYY-MM-DD.
         id_property: Region property written to 'region_id'.
         versions: CHIRPS_DAILY_VERSIONS keys (default 'v2' and 'v3_sat').
-        scale: Reduction scale in metres (default 5566, CHIRPS native resolution).
+        scale: Reduction scale in metres (default 5566, CHIRPS native resolution). Regions
+            smaller than one pixel can get null ppt_mm at 5566; pass a smaller scale (e.g. 500).
         dest: 'drive' or 'gcs'.
         bucket: Bucket name for 'gcs' (required, without gs://).
         prefix: Drive folder name or GCS object prefix (gs://<bucket>/<prefix>/<name>.csv).

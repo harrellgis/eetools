@@ -476,6 +476,15 @@ def test_baseline_layer_register_rows(monkeypatch: pytest.MonkeyPatch) -> None:
         workflows.baseline_layer_register(["bogus"])
 
 
+def test_baseline_layer_register_without_project(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for var in ("EE_PROJECT", "GOOGLE_CLOUD_PROJECT", "EETOOLS_SOILGRIDS_WRB_ASSET"):
+        monkeypatch.delenv(var, raising=False)
+    (row,) = workflows.baseline_layer_register(["soilgrids_wrb"])
+    assert row["dataset_id"] == "assets/soilgrids_wrb_mostprobable_kenya"
+
+
 # --------------------------------------------------------------------------- #
 # summarize_baseline_layers (real EE graph-building — synthetic images)
 # --------------------------------------------------------------------------- #

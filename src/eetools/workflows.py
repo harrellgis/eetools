@@ -1,5 +1,6 @@
 import math
 from collections.abc import Callable, Sequence
+from contextlib import suppress
 from dataclasses import dataclass, replace
 from typing import Any, Literal, cast
 
@@ -254,10 +255,10 @@ def baseline_layer_register(
         chm_asset: Canopy height asset passed to ``build_baseline_layers``. When given, the ``canopy_height`` row's dataset_id, version and licence come from ``canopy_height_asset_info`` (one ``ee.data.getAsset`` call), so the register names the CHM that was actually used. None keeps Meta v1.
 
     Returns:
-        list[dict]. Per layer: name, dataset_id, version, licence, unit, band, categorical, native_scale_m, export_scale_m, resample.
+        list[dict]. Per layer: name, dataset_id, version, licence, unit, band, categorical, native_scale_m, export_scale_m, resample. Uploaded assets get their full ID, or the project-relative one when no project is configured.
 
     Raises:
-        ValueError: If a name is unknown, ``chm_asset`` is unreadable, or an uploaded asset default needs a project.
+        ValueError: If a name is not in the registry, or ``chm_asset`` cannot be read.
     """
     names = list(BASELINE_LAYER_REGISTRY) if layers is None else layers
     rows = []
@@ -272,7 +273,9 @@ def baseline_layer_register(
                 licence=info["licence"],
             )
         elif name in UPLOADED_ASSETS:
-            spec = replace(spec, dataset_id=resolve_asset_id(name))
+            # No project: keep the project-relative ID so the register stays offline.
+            with suppress(ValueError):
+                spec = replace(spec, dataset_id=resolve_asset_id(name))
         rows.append(
             {
                 "name": spec.name,

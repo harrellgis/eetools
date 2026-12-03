@@ -17,7 +17,9 @@ uv run --with pdoc pdoc eetools     # browsable API reference from docstrings
 - Earth Engine is authenticated once per machine (`earthengine authenticate`). In code, call `eetools.initialize(project=...)` before any EE operation. Functions that need the project read it via `get_project()` and accept a `project_id` override.
 - Test markers: unmarked = pure/mock. `ee` = real `ee.*` graph-building, mostly on synthetic `ee.Image.constant` images checked against hand-computed values. `slow` = real datasets. The `ee_session` fixture (`tests/conftest.py`) initialises from `EE_PROJECT` / `GOOGLE_CLOUD_PROJECT` and skips (never fails) without a session.
 - **Never run live EE** (`ee` tests, `getInfo` on real data, exports) without asking first.
-- Releases: bump `__version__`, add a `CHANGELOG.md` entry, tag `vX.Y.Z`. Downstream repos repin by tag.
+- Releases: run the synthetic EE tier first (`uv run --env-file ~/.config/eetools/ee.env pytest -m "ee and not slow"`, ~4 min, negligible EECU), then bump `__version__`, add a `CHANGELOG.md` entry, tag `vX.Y.Z`. Downstream repos repin by tag.
+- Monthly: run the real-data tier (`uv run --env-file ~/.config/eetools/ee.env pytest -m slow -rs`, ~3 min) to catch catalogue drift (moved collections, renamed bands, changed scale factors). Report skips separately: a test that skips on an empty collection may be hiding a moved dataset.
+- Both runs still need the user's yes each time. Mask the project ID in any output you show.
 
 ## Architecture
 Single package `eetools` under `src/`. Two subpackages carry their own invariants. **Read the matching file before editing there:**

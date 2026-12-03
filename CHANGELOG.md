@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-03
+
 ### Changed
 - `get_segment_data` and `get_change_map` default to the segmentation index's orientation carried on the LandTrendr output (`build_landtrendr_collection` → `run_landtrendr`), so BSI and other +1 runs parse correctly without `dist_dir=1`. Images without the property still default to −1 (#64).
 

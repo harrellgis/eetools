@@ -42,8 +42,12 @@ def test_percentile_scale_builds_regional_scaling() -> None:
     scaled = shifted.divide.return_value
     scaled.clamp.assert_called_once_with(0, 1)
     clamped = scaled.clamp.return_value
-    clamped.rename.assert_called_once_with("b")
-    renamed = clamped.rename.return_value
+    p_high.neq.assert_called_once_with(p_low)
+    mock_ee.Image.constant.assert_called_once_with(p_high.neq.return_value)
+    clamped.updateMask.assert_called_once_with(mock_ee.Image.constant.return_value)
+    masked = clamped.updateMask.return_value
+    masked.rename.assert_called_once_with("b")
+    renamed = masked.rename.return_value
     renamed.copyProperties.assert_called_once_with(image, ["system:time_start"])
     mock_ee.Image.assert_called_once_with(renamed.copyProperties.return_value)
     assert result is mock_ee.Image.return_value

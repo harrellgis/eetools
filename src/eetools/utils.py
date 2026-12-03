@@ -474,7 +474,9 @@ def percentile_scale(
         tile_scale: Earth Engine aggregation tile scaling factor.
 
     Returns:
-        The rescaled single-band image with its timestamp preserved.
+        The rescaled single-band image with its timestamp preserved; fully masked
+        when both percentiles are equal. Evaluation fails if ``region`` has no
+        valid pixels.
 
     Raises:
         ValueError: If the percentiles do not satisfy 0 <= low < high <= 100.
@@ -492,7 +494,12 @@ def percentile_scale(
     )
     p_low = ee.Number(stats.get(f"{band_name}_low"))
     p_high = ee.Number(stats.get(f"{band_name}_high"))
-    scaled = band.subtract(p_low).divide(p_high.subtract(p_low)).clamp(0, 1)
+    scaled = (
+        band.subtract(p_low)
+        .divide(p_high.subtract(p_low))
+        .clamp(0, 1)
+        .updateMask(ee.Image.constant(p_high.neq(p_low)))
+    )
     return ee.Image(
         scaled.rename(band_name).copyProperties(image, ["system:time_start"])
     )

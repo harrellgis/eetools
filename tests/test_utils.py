@@ -275,3 +275,12 @@ def test_percentile_scale_values_and_metadata(ee_session, first_value):
             scale=100,
         )
         assert sampled.get("b").getInfo() == expected
+
+
+def test_percentile_scale_masks_equal_percentiles(ee_session, first_value):
+    from eetools.utils import percentile_scale
+
+    image = ee_session.Image.constant(3).rename("b")
+    region = ee_session.Geometry.Rectangle([36.7, -3.45, 36.9, -3.35])
+    scaled = percentile_scale(image, "b", 10, 90, region=region, scale=100)
+    assert first_value(scaled, "b") is None

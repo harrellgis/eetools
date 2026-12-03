@@ -16,7 +16,7 @@ Sources: codex review · simplifier · factory-check bloat
 | 10 | simplifier | tests/test_zonal.py:137 | `ee` test uses mean, AC says sums | low | skip | Mean exercises the generic output-name path; values hand-computed either way |
 
 Tests sensitivity: `sensitivity.py --base main -- pytest -m "not ee" tests/test_zonal.py tests/test_firms.py tests/test_gedi.py` → SENSITIVE.
-Live EE (user-approved, synthetic only): `EE_PROJECT=charrell-personal pytest -m "ee and not slow" tests/test_zonal.py tests/test_firms.py tests/test_gedi.py` → 22 passed.
+Live EE (user-approved, synthetic only): `EE_PROJECT=<project> pytest -m "ee and not slow" tests/test_zonal.py tests/test_firms.py tests/test_gedi.py` → 22 passed.
 Real-data check: AGENTS.md names no `## Real data`; `slow` tests not run (no approval for real datasets).
 
 Rounds: 1/2 · Final factory-check --snapshots: `RESULT: PASS with warnings` (only PLR0913, justified in #1)

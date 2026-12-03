@@ -251,3 +251,36 @@ def test_clip_collection_to_geometry_clip_only(ee_session):
     col = ee_session.ImageCollection([ee_session.Image.constant(5).rename("b")])
     out = clip_collection_to_geometry(col, geom, mask_outside=False)
     assert out.size().getInfo() == 1
+
+
+def test_percentile_scale_values_and_metadata(ee_session, first_value):
+    from eetools.utils import percentile_scale
+
+    image = (
+        ee_session.Image.pixelLonLat()
+        .select("longitude")
+        .rename("b")
+        .set("system:time_start", 1000)
+    )
+    region = ee_session.Geometry.Rectangle([36.7, -3.45, 36.9, -3.35])
+    scaled = percentile_scale(image, "b", 2.5, 97.5, region=region, scale=100)
+
+    assert scaled.bandNames().getInfo() == ["b"]
+    assert scaled.get("system:time_start").getInfo() == 1000
+    assert first_value(scaled, "b") == pytest.approx(0.5, abs=0.05)
+    for longitude, expected in [(36.6, 0), (37.0, 1)]:
+        sampled = scaled.reduceRegion(
+            reducer=ee_session.Reducer.first(),
+            geometry=ee_session.Geometry.Point([longitude, -3.4]),
+            scale=100,
+        )
+        assert sampled.get("b").getInfo() == expected
+
+
+def test_percentile_scale_masks_equal_percentiles(ee_session, first_value):
+    from eetools.utils import percentile_scale
+
+    image = ee_session.Image.constant(3).rename("b")
+    region = ee_session.Geometry.Rectangle([36.7, -3.45, 36.9, -3.35])
+    scaled = percentile_scale(image, "b", 10, 90, region=region, scale=100)
+    assert first_value(scaled, "b") is None

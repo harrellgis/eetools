@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `get_satellite_embedding_collection` failed on every call: its date check used a `millisecond` unit that `ee.Date.advance` does not support (#168).
+
 ## [0.25.0] - 2026-12-03
 
 ### Added

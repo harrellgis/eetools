@@ -52,6 +52,7 @@ def test_get_s1_grd_collection_real(ee_session, small_aoi):
         small_aoi,
         ee_session.Date("2024-01-01"),
         ee_session.Date("2024-03-01"),
+        orbit_pass="ASCENDING",  # only ascending passes cover small_aoi in 2024
     )
     assert isinstance(col, ee_session.ImageCollection)
     if col.size().getInfo() == 0:

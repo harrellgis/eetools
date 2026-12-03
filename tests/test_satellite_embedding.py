@@ -54,7 +54,7 @@ def test_embedding_validator_checks_years(first_year: int, last_year: int) -> No
         mock_ee.List.return_value.getInfo.return_value = [0, 1, first_year, last_year]
         embedding.validate_satellite_embedding_date_range(aoi, start, end)
 
-    end.advance.assert_called_once_with(-1, "millisecond")
+    end.advance.assert_called_once_with(-1, "second")
     validate.assert_called_once_with(
         SATELLITE_EMBEDDING_COLLECTION,
         aoi,

@@ -81,6 +81,7 @@ def _time_windows(
                 None,
                 {
                     "window_start": window_start.millis(),
+                    "window_end": window_start.advance(1, "year").millis(),
                     "date": window_start.format("YYYY-MM-dd"),
                     "year": window_start.get("year"),
                     "month": None,
@@ -109,6 +110,9 @@ def _time_windows(
                 None,
                 {
                     "window_start": window_start.millis(),
+                    "window_end": start.advance(
+                        offset.add(months_per_period), "month"
+                    ).millis(),
                     "date": window_start.format("YYYY-MM-dd"),
                     "year": window_start.get("year"),
                     "month": window_start.get("month"),
@@ -501,11 +505,7 @@ def build_period_composites(
     def make_composite(feature: ee.Feature) -> ee.Image:
         feature = ee.Feature(feature)
         window_start = ee.Date(feature.get("window_start"))
-        window_end = (
-            window_start.advance(1, "year")
-            if temporal_scale == "annual"
-            else window_start.advance(months_per_period, "month")
-        )
+        window_end = ee.Date(feature.get("window_end"))
         subset = collection.filterDate(window_start, window_end)
         image_count = subset.size()
         composite = _composite(

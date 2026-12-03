@@ -120,6 +120,24 @@ def test_time_windows_monthly_quarterly(ee_session, end_date, expected_months):
 
 
 @pytest.mark.ee
+@pytest.mark.parametrize("months_per_period", [1, 3])
+def test_time_windows_month_end_start_is_contiguous(ee_session, months_per_period):
+    from eetools.compositing import _time_windows
+
+    # A day-31 start clamps to shorter months; each window must still end
+    # where the next begins, or days between them are dropped.
+    windows = _time_windows(
+        ee_session.Date("2020-01-31"),
+        ee_session.Date("2020-10-01"),
+        "monthly",
+        months_per_period=months_per_period,
+    )
+    starts = windows.aggregate_array("window_start").getInfo()
+    ends = windows.aggregate_array("window_end").getInfo()
+    assert ends[:-1] == starts[1:]
+
+
+@pytest.mark.ee
 def test_time_windows_rejects_bad_scale(ee_session):
     from eetools.compositing import _time_windows
 

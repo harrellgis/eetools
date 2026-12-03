@@ -313,6 +313,9 @@ sites = vector_files_to_feature_collection([
 `image_collection_to_sample_fc`, `summarize_class_areas`,
 `summarize_collection_histograms`) and returns flat `ee.FeatureCollection`s that
 export cleanly as tables.
+`annual_region_table(image_for_year, regions_fc, start_year, end_year, reducer=...,
+scale=..., value_name=...)` builds the long per-year table (`region_id, year, value`)
+from a function that returns one single-band image per year.
 
 `eetools.workflows` chains these steps into one call:
 

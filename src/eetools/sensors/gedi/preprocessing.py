@@ -14,6 +14,7 @@ from eetools.constants import (
     GEDI_L4A_QUALITY_BAND,
 )
 from eetools.utils import validate_collection_date_range, validate_year_order
+from eetools.zonal import annual_region_table
 
 
 def mask_gedi_quality(
@@ -173,28 +174,22 @@ def gedi_footprint_counts(
     first = collection.first().select(0)
     projection = ee.Image(first).projection()
 
-    tables = []
-    for year in range(start_year, end_year + 1):
-        counts = (
+    def image_for_year(year: int) -> ee.Image:
+        return (
             collection.filterDate(f"{year}-01-01", f"{year + 1}-01-01")
             .map(lambda image: ee.Image(image).select(0).rename("shots"))
             .count()
             .unmask(0, False)
             .setDefaultProjection(projection)
         )
-        reduced = counts.reduceRegions(
-            collection=regions, reducer=ee.Reducer.sum().unweighted(), scale=scale
-        )
-        tables.append(
-            reduced.map(
-                lambda f, year=year: ee.Feature(
-                    None,
-                    {
-                        "region_id": f.get(id_property),
-                        "year": year,
-                        "n_footprints": f.get("sum"),
-                    },
-                )
-            )
-        )
-    return ee.FeatureCollection(tables).flatten()
+
+    return annual_region_table(
+        image_for_year,
+        regions,
+        start_year,
+        end_year,
+        reducer=ee.Reducer.sum().unweighted(),
+        scale=scale,
+        value_name="n_footprints",
+        id_property=id_property,
+    )

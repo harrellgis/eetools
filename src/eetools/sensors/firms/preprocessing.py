@@ -11,6 +11,7 @@ from eetools.constants import (
     REGION_BOUNDS_MAX_ERROR_M,
 )
 from eetools.utils import validate_collection_date_range, validate_year_order
+from eetools.zonal import annual_region_table
 
 
 def add_fire_band(
@@ -117,27 +118,21 @@ def firms_counts(
         min_confidence,
     ).select(FIRMS_FIRE_BAND)
 
-    tables = []
-    for year in range(start_year, end_year + 1):
-        total = (
+    def image_for_year(year: int) -> ee.Image:
+        return (
             fires.filterDate(f"{year}-01-01", f"{year + 1}-01-01")
             .sum()
             .unmask(0, False)
             .rename(FIRMS_FIRE_BAND)
         )
-        reduced = total.reduceRegions(
-            collection=regions, reducer=ee.Reducer.sum().unweighted(), scale=scale
-        )
-        tables.append(
-            reduced.map(
-                lambda f, year=year: ee.Feature(
-                    None,
-                    {
-                        "region_id": f.get(id_property),
-                        "year": year,
-                        "fire_count": f.get("sum"),
-                    },
-                )
-            )
-        )
-    return ee.FeatureCollection(tables).flatten()
+
+    return annual_region_table(
+        image_for_year,
+        regions,
+        start_year,
+        end_year,
+        reducer=ee.Reducer.sum().unweighted(),
+        scale=scale,
+        value_name="fire_count",
+        id_property=id_property,
+    )

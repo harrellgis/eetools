@@ -4,7 +4,9 @@ All functions build server-side EE graphs and are exercised on small synthetic
 constant images/collections under the ``ee`` marker.
 """
 
-from unittest.mock import patch
+from types import ModuleType
+from typing import Any, cast
+from unittest.mock import Mock, call, patch
 
 import pytest
 
@@ -69,6 +71,103 @@ def test_image_collection_to_region_stats_fc(ee_session, small_aoi):
     props = fc.first().toDictionary().getInfo()
     assert props["site_name"] == "A"
     assert props["year"] == 2021
+
+
+# --------------------------------------------------------------------------- #
+# Annual region table                                                         #
+# --------------------------------------------------------------------------- #
+
+
+def test_annual_region_table_builds_rows_in_year_order() -> None:
+    regions_fc, reducer, feature = Mock(), Mock(), Mock()
+    outputs = reducer.getOutputs.return_value
+    feature.get.side_effect = {"custom_id": "a", "mean": 20}.__getitem__
+    images = [Mock(), Mock()]
+    image_for_year = Mock(side_effect=images)
+    for image in images:
+        image.reduceRegions.return_value.map.side_effect = lambda row: row(feature)
+
+    with patch.object(zonal, "ee") as mock_ee:
+        mock_ee.List.return_value.get.return_value = "mean"
+        rows = [Mock(), Mock()]
+        mock_ee.Feature.side_effect = rows
+        result = zonal.annual_region_table(
+            image_for_year,
+            regions_fc,
+            2020,
+            2021,
+            reducer=reducer,
+            scale=1000,
+            value_name="value",
+            id_property="custom_id",
+            tile_scale=2,
+        )
+
+    assert image_for_year.call_args_list == [call(2020), call(2021)]
+    for image in images:
+        image.reduceRegions.assert_called_once_with(
+            collection=regions_fc, reducer=reducer, scale=1000, tileScale=2
+        )
+    reducer.getOutputs.assert_called_once_with()
+    mock_ee.List.assert_called_once_with(outputs)
+    mock_ee.List.return_value.get.assert_called_once_with(0)
+    assert mock_ee.Feature.call_args_list == [
+        call(None, {"region_id": "a", "year": 2020, "value": 20}),
+        call(None, {"region_id": "a", "year": 2021, "value": 20}),
+    ]
+    mock_ee.FeatureCollection.assert_called_once_with(rows)
+    assert result is mock_ee.FeatureCollection.return_value.flatten.return_value
+
+
+@pytest.mark.parametrize(("end_year", "scale"), [(2019, 1000), (2020, 0), (2020, -1)])
+def test_annual_region_table_rejects_bad_args(end_year: int, scale: int) -> None:
+    image_for_year, reducer = Mock(), Mock()
+    with patch.object(zonal, "ee") as mock_ee, pytest.raises(ValueError):
+        zonal.annual_region_table(
+            image_for_year,
+            Mock(),
+            2020,
+            end_year,
+            reducer=reducer,
+            scale=scale,
+            value_name="value",
+        )
+    image_for_year.assert_not_called()
+    reducer.getOutputs.assert_not_called()
+    assert mock_ee.mock_calls == []
+
+
+@pytest.mark.ee
+def test_annual_region_table_constant_images(ee_session: ModuleType) -> None:
+    ee = ee_session
+    regions_fc = ee.FeatureCollection(
+        [
+            ee.Feature(
+                ee.Geometry.Rectangle([36.0, -1.0, 36.1, -0.9]), {"site_id": "a"}
+            ),
+            ee.Feature(
+                ee.Geometry.Rectangle([36.2, -1.0, 36.3, -0.9]), {"site_id": "b"}
+            ),
+        ]
+    )
+    table = zonal.annual_region_table(
+        lambda year: ee.Image.constant(year - 2000).rename("v"),
+        regions_fc,
+        2020,
+        2021,
+        reducer=ee.Reducer.mean(),
+        scale=1000,
+        value_name="value",
+    )
+    # A successful collection evaluation returns a dictionary of features.
+    features = cast(dict[str, Any], table.getInfo())["features"]
+    assert [feature["properties"] for feature in features] == [
+        {"region_id": "a", "year": 2020, "value": 20},
+        {"region_id": "b", "year": 2020, "value": 20},
+        {"region_id": "a", "year": 2021, "value": 21},
+        {"region_id": "b", "year": 2021, "value": 21},
+    ]
+    assert all(feature.get("geometry") is None for feature in features)
 
 
 @pytest.mark.ee

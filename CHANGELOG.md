@@ -8,7 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `zonal.annual_region_table(image_for_year, regions_fc, start_year, end_year, *, reducer, scale, value_name, id_property="site_id", tile_scale=4)`: one geometry-free row `region_id, year, <value_name>` per region and year, from a per-year single-band image builder and any single-output reducer (#107)
 - `build_period_composites(..., months_per_period=N)` builds N-month windows (e.g. quarterly with `temporal_scale="monthly"`, `months_per_period=3`); each composite carries a `months_per_period` property. The default of 1 keeps monthly output unchanged (#109)
+
+### Changed
+- `firms_counts` and `gedi_footprint_counts` build their tables with `annual_region_table`. Columns, values and row order are unchanged; their `reduceRegions` calls now pass `tileScale=4` (#107)
 
 ### Fixed
 - `build_period_composites` no longer drops days between windows when `start_date` is on day 29–31; each window now ends where the next begins. Monthly (N=1) output changes for those start dates (#109)

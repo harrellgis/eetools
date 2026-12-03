@@ -1,6 +1,6 @@
 import math
 import warnings
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Literal, cast
 
 import ee
@@ -14,6 +14,7 @@ from eetools.constants import (
     SCENE_TABLE_ID_COLUMNS,
 )
 from eetools.io import export_csv_table, validate_table_dest
+from eetools.utils import validate_year_order
 
 # --------------------------------------------------------------------------- #
 # Region size vs. scale check                                                 #
@@ -299,6 +300,60 @@ def image_collection_to_region_stats_fc(
         return fc.map(lambda f: ee.Feature(f).setMulti(props))
 
     return ee.FeatureCollection(collection.map(_reduce_image).flatten())
+
+
+def annual_region_table(
+    image_for_year: Callable[[int], ee.Image],
+    regions_fc: ee.FeatureCollection,
+    start_year: int,
+    end_year: int,
+    *,
+    reducer: ee.Reducer,
+    scale: float,
+    value_name: str,
+    id_property: str = "site_id",
+    tile_scale: int = 4,
+) -> ee.FeatureCollection:
+    """Reduce one image per year over each region.
+
+    Args:
+        image_for_year: Build a single-band image for the given year.
+        regions_fc: Regions to reduce over.
+        start_year: First year, inclusive.
+        end_year: Last year, inclusive.
+        reducer: Single-input, single-output reducer to apply.
+        scale: Reduction pixel scale in metres.
+        value_name: Output column for the reduced value.
+        id_property: Region property to copy into the region_id column.
+        tile_scale: Earth Engine reduction tile scale.
+
+    Returns:
+        Geometry-free rows with region_id, year, and value_name, in year order.
+
+    Raises:
+        ValueError: If end_year precedes start_year or scale is nonpositive.
+    """
+    validate_year_order(start_year, end_year)
+    _validate_positive("scale", scale)
+    output_name = ee.List(reducer.getOutputs()).get(0)
+    tables = []
+    for year in range(start_year, end_year + 1):
+        reduced = image_for_year(year).reduceRegions(
+            collection=regions_fc, reducer=reducer, scale=scale, tileScale=tile_scale
+        )
+        tables.append(
+            reduced.map(
+                lambda f, year=year: ee.Feature(
+                    None,
+                    {
+                        "region_id": f.get(id_property),
+                        "year": year,
+                        value_name: f.get(output_name),
+                    },
+                )
+            )
+        )
+    return ee.FeatureCollection(tables).flatten()
 
 
 def image_collection_to_sample_fc(

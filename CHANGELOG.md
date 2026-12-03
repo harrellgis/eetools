@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-03
+
 ### Added
 - `zonal.annual_region_table(image_for_year, regions_fc, start_year, end_year, *, reducer, scale, value_name, id_property="site_id", tile_scale=4)`: one geometry-free row `region_id, year, <value_name>` per region and year, from a per-year single-band image builder and any single-output reducer (#107)
 - `build_period_composites(..., months_per_period=N)` builds N-month windows (e.g. quarterly with `temporal_scale="monthly"`, `months_per_period=3`); each composite carries a `months_per_period` property. The default of 1 keeps monthly output unchanged (#109)

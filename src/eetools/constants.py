@@ -1460,8 +1460,13 @@ PALSAR2_SCANSAR_COUNT_BAND = "scene_count"
 PALSAR2_SCANSAR_LIN_MEAN_BAND = "lin_mean"
 
 #################### GEDI monthly rasters (E9) #######################################
-# 25 m monthly rasters of individual shots (catalog checked 2026-11-13: 2019-03 to
-# 2025-07; GEDI V3 is not in EE).
+# 25 m monthly rasters of individual shots, one image per UTM-zone tile. Images run
+# 2019-04 to 2025-07 (checked 2026-12-04; GEDI V3 is not in EE), with no shots in
+# 2023-04 to 2024-03 (ISS storage). 2025 is much sparser: in a 0.5 deg box in the
+# Aberdares (Kenya), good L4A shots were ~3.4/km2 in 2024 and ~0.8/km2 in 2025-01..06,
+# and 2025-02..05 and 2025-07 held no shots at all (#59). An image existing for a
+# month does not mean it holds shots; per-region counts depend on region size and
+# track coverage.
 GEDI_L4A_MONTHLY_COLLECTION = "LARSE/GEDI/GEDI04_A_002_MONTHLY"
 GEDI_L2A_MONTHLY_COLLECTION = "LARSE/GEDI/GEDI02_A_002_MONTHLY"
 GEDI_L4A_DEFAULT_BANDS: list[str] = ["agbd", "agbd_se"]  # Mg/ha

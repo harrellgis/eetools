@@ -1,7 +1,7 @@
 """Tests for the ALOS-2 PALSAR-2 yearly mosaic builder (DN -> gamma0 dB)."""
 
 import math
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -125,7 +125,6 @@ def test_get_palsar2_scansar_validates_dates_and_filters_each_pol():
 @pytest.mark.parametrize(
     "kwargs, match",
     [
-        ({"months": (10, 2)}, "year end"),
         ({"months": (0, 5)}, "1-12"),
         ({"months": (6, 13)}, "1-12"),
         ({"months": (6, 9), "reducer": "max"}, "reducer"),
@@ -135,6 +134,24 @@ def test_get_palsar2_scansar_validates_dates_and_filters_each_pol():
 def test_palsar2_scansar_composite_rejects_bad_args(kwargs, match):
     with patch.object(palsar, "ee"), pytest.raises(ValueError, match=match):
         palsar.palsar2_scansar_composite("COL", 2025, **kwargs)
+
+
+def test_palsar2_scansar_composite_accepts_cross_year_months():
+    window_start, window_end = Mock(), Mock()
+    with (
+        patch.object(palsar, "ee") as mock_ee,
+        patch.object(palsar, "linear_to_db"),
+        patch.object(
+            palsar, "get_season_window", return_value=(window_start, window_end)
+        ) as get_season_window,
+    ):
+        palsar.palsar2_scansar_composite("COL", 2025, (12, 2))
+
+    get_season_window.assert_called_once_with(2025, 12, 2)
+    mock_ee.ImageCollection.return_value.filterDate.assert_called_once_with(
+        window_start, window_end
+    )
+    window_start.millis.assert_called_once_with()
 
 
 def _scansar_scene(ee, hh_dn, hv_dn, msk=1, lin=3500, date="2025-07-01"):
@@ -247,6 +264,24 @@ def test_scansar_composite_window_and_count(ee_session, first_value):
     assert first_value(out, "scene_count") == 2  # but its pixel is not valid
     assert out.get("system:time_start").getInfo() == (
         ee_session.Date("2025-06-01").millis().getInfo()
+    )
+
+
+@pytest.mark.ee
+def test_scansar_composite_cross_year_window(ee_session, first_value):
+    dates = ("2024-11-15", "2024-12-15", "2025-02-15", "2025-03-15", "2025-12-15")
+    scenes = ee_session.ImageCollection(
+        [_scansar_scene(ee_session, 3000, 1000, date=date) for date in dates]
+    ).map(palsar.palsar2_scansar_to_gamma0)
+    out = palsar.palsar2_scansar_composite(scenes, 2025, (12, 2))
+
+    assert first_value(out, "scene_count") == 2
+    assert out.get("n_scenes").getInfo() == 2
+    assert out.get("year").getInfo() == 2025
+    assert out.get("start_month").getInfo() == 12
+    assert out.get("end_month").getInfo() == 2
+    assert out.get("system:time_start").getInfo() == (
+        ee_session.Date("2024-12-01").millis().getInfo()
     )
 
 

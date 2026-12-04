@@ -117,7 +117,7 @@ def test_calc_texture_erodes_each_window(monkeypatch: pytest.MonkeyPatch) -> Non
         texture, "calc_first_order_texture", MagicMock(side_effect=first_order * 2)
     )
     bands = image.select.return_value
-    valid = bands.mask.return_value.reduce.return_value
+    valid = bands.mask.return_value.reduce.return_value.unmask.return_value
     eroded_masks = [MagicMock(), MagicMock()]
     valid.focalMin.side_effect = eroded_masks
 
@@ -136,6 +136,7 @@ def test_calc_texture_erodes_each_window(monkeypatch: pytest.MonkeyPatch) -> Non
     bands.mask.return_value.reduce.assert_called_once_with(
         mock_ee.Reducer.min.return_value
     )
+    bands.mask.return_value.reduce.return_value.unmask.assert_called_once_with(0, False)
     assert valid.focalMin.call_args_list == [
         call(1, "square", "pixels"),
         call(2, "square", "pixels"),
@@ -280,6 +281,21 @@ def test_calc_texture_masks_edges(
     far = value_at(default, band, COL0 + 3)
     assert far is not None
     assert value_at(eroded, band, COL0 + 3) == pytest.approx(far)
+
+
+@pytest.mark.ee
+def test_calc_texture_masks_footprint_edges(ee_session, ndvi_ramp, value_at):
+    """Erosion also covers the image footprint edge, not only masked pixels."""
+    east = COL0 * SCALE
+    rect = ee_session.Geometry.Rectangle(
+        [east - 1000, ROW0 * SCALE - 1000, east, ROW0 * SCALE + 1000], CRS, False
+    )
+    clipped = ndvi_ramp.clip(rect)
+    eroded = texture.calc_texture(clipped, "NDVI", 50, 10, erode_mask_edges=True)
+    band = "NDVI_ent_r2"
+    assert value_at(eroded, band, COL0 - 1) is None
+    assert value_at(eroded, band, COL0 - 2) is None
+    assert value_at(eroded, band, COL0 - 3) is not None
 
 
 @pytest.mark.ee

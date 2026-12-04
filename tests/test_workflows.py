@@ -808,7 +808,7 @@ def test_run_seasonal_site_timeseries_rejects_bad_season_months():
                 end_date="2023-01-01",
                 start_year=2018,
                 end_year=2022,
-                season_months=(8, 3),  # start > end
+                season_months=(0, 4),  # month out of range
                 season_name="bad",
                 export_folder="f",
                 file_prefix="p",

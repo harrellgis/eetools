@@ -562,29 +562,28 @@ def build_seasonal_composites(
 ) -> ee.ImageCollection:
     """Build per-year composites over a fixed window of consecutive months.
 
-    Filter each year to the season window and reduce it with composite_stat.
-    Omit years without imagery in the window.
-
     Args:
         collection: Images to composite.
         bands: Bands to select before compositing.
-        start_year: First year to process, inclusive.
-        end_year: Last year to process, inclusive.
-        season_months: Inclusive 1-based (start, end) months in one calendar year (e.g. (3, 5)); cross-year seasons are not supported.
+        start_year: First season label year, inclusive.
+        end_year: Last season label year, inclusive.
+        season_months: Inclusive 1-based (start, end) months. A start after the end (e.g. (12, 2)) crosses the year end and uses the end month's year as the label.
         season_name: Label stored as the 'season' property (e.g. 'wet', 'dry').
         composite_stat: 'mean', 'median' (default), 'sum', 'max', 'min', or 'pNN' (percentile, NN 1–99).
         add_clear_count: Include uint16 'clear_count', the per-pixel count of unmasked observations of the first band in the season, equivalent to requesting 'clear_count' in qa_layers.
-        qa_layers: Per-pixel layers from :func:`build_period_stack`: 'clear_count', 'doy' (calendar day of year), and 'gap' (bounded by the season window).
+        qa_layers: Per-pixel 'clear_count', 'doy' (counted from 1 January of the window's start year, so February in a Dec–Feb season reads past 365), and 'gap' (bounded by the season window).
 
     Returns:
-        An ImageCollection carrying system:time_start, year, season, season_months, image_count, and composite_stat on each composite.
+        An ImageCollection with one composite per nonempty season, each carrying system:time_start, year, season, season_months, image_count, and composite_stat.
 
     Raises:
-        ValueError: If composite_stat is invalid or season_months is not a pair with 1 ≤ start ≤ end ≤ 12.
+        ValueError: If composite_stat or the season_months pair is invalid.
     """
     _validate_composite_stat(composite_stat)
     layers = _resolve_qa_layers(add_clear_count, qa_layers)
-    start_month, end_month = validate_season_months(season_months, "season_months")
+    start_month, end_month = validate_season_months(
+        season_months, "season_months", allow_cross_year=True
+    )
 
     season_label = f"{start_month}-{end_month}"
     col = ee.ImageCollection(collection).select(bands)

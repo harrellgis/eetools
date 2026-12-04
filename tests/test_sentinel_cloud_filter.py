@@ -49,6 +49,7 @@ def test_get_s2_sr_collection_passes_cloud_filter(cloud_filter):
         cloud_mask="cloud_score_plus",
         cs_band="cs_cdf",
         cs_threshold=0.60,
+        cloud_buffer_m=0,
     )
 
 

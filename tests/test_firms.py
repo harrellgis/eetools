@@ -1,5 +1,7 @@
 """Tests for the FIRMS active-fire builder and per-region annual counts."""
 
+from collections.abc import Callable
+from types import ModuleType
 from unittest.mock import call, patch
 
 import pytest
@@ -32,6 +34,47 @@ def test_get_firms_builds_filtered_collection():
     col = mock_ee.ImageCollection.return_value.filterDate.return_value
     col.filterBounds.assert_called_once_with("AOI")
     col.filterBounds.return_value.select.assert_called_once_with(["T21", "confidence"])
+
+
+def test_get_firms_noaa20_collection() -> None:
+    with (
+        patch.object(firms, "ee") as mock_ee,
+        patch.object(firms, "validate_collection_date_range") as validate,
+        patch.object(firms, "add_fire_band") as add_fire_band,
+    ):
+        firms.get_firms("AOI", "2024-01-01", "2025-01-01", source="noaa20")
+        collection_id = "NASA/LANCE/NOAA20_VIIRS/C2"
+        assert validate.call_args.kwargs["collection_id"] == collection_id
+        mock_ee.ImageCollection.assert_called_once_with(collection_id)
+        collection = mock_ee.ImageCollection.return_value.filterDate.return_value
+        select = collection.filterBounds.return_value.select
+        select.assert_called_once_with(["Bright_ti4", "confidence"])
+        select.return_value.map.call_args.args[0]("IMAGE")
+        add_fire_band.assert_called_once_with("IMAGE", 1, mask_band="Bright_ti4")
+
+
+def test_get_firms_rejects_unknown_source() -> None:
+    with pytest.raises(ValueError, match="source"):
+        firms.get_firms("AOI", "2024-01-01", "2025-01-01", source="unknown")
+
+
+def test_get_firms_rejects_bad_noaa20_confidence() -> None:
+    with pytest.raises(ValueError, match="min_confidence"):
+        firms.get_firms("AOI", "2024-01-01", "2025-01-01", 3, source="noaa20")
+
+
+def test_firms_counts_forwards_noaa20_source() -> None:
+    with (
+        patch.object(firms, "ee"),
+        patch.object(firms, "get_firms") as get_firms,
+        patch.object(firms, "annual_region_table") as annual_region_table,
+    ):
+        firms.firms_counts(
+            "REGIONS", 2024, 2024, scale=375, min_confidence=2, source="noaa20"
+        )
+    assert get_firms.call_args.args[1:] == ("2024-01-01", "2025-01-01", 2)
+    assert get_firms.call_args.kwargs["source"] == "noaa20"
+    assert annual_region_table.call_args.kwargs["scale"] == 375
 
 
 @pytest.mark.parametrize(
@@ -87,6 +130,7 @@ def test_firms_counts_one_unweighted_sum_per_year() -> None:
         "2019-01-01",
         "2022-01-01",
         50,
+        source="modis",
     )
     fires = get_firms.return_value.select.return_value
     assert [c.args for c in fires.filterDate.call_args_list] == [
@@ -141,3 +185,43 @@ def test_firms_counts_planar_utm_region(ee_session):
     regions = ee.FeatureCollection([ee.Feature(region, {"site_id": "w1"})])
     rows = firms.firms_counts(regions, 2019, 2019, scale=1000).getInfo()["features"]
     assert [f["properties"]["region_id"] for f in rows] == ["w1"]
+
+
+@pytest.mark.ee
+@pytest.mark.parametrize(
+    "detected, confidence, expected",
+    [(False, 0, 255), (True, 0, 0), (True, 1, 1), (True, 2, 1)],
+)
+def test_add_fire_band_noaa20(
+    ee_session: ModuleType,
+    first_value: Callable[[object, str], int],
+    detected: bool,
+    confidence: int,
+    expected: int,
+) -> None:
+    ee = ee_session
+
+    brightness = (
+        ee.Image.constant(330)
+        .rename("Bright_ti4")
+        .updateMask(ee.Image.constant(int(detected)))
+    )
+    image = brightness.addBands(ee.Image.constant(confidence).rename("confidence"))
+    result = firms.add_fire_band(image, min_confidence=1, mask_band="Bright_ti4")
+    assert first_value(result.select("fire").unmask(255), "fire") == expected
+
+
+@pytest.mark.ee
+@pytest.mark.slow
+def test_firms_counts_noaa20_real(ee_session: ModuleType) -> None:
+    ee = ee_session
+
+    region = ee.Geometry.Rectangle([34.5, -1.6, 34.7, -1.4])
+    regions = ee.FeatureCollection([ee.Feature(region, {"site_id": "s1"})])
+    rows = firms.firms_counts(
+        regions, 2024, 2024, scale=375, source="noaa20"
+    ).getInfo()["features"]
+    [row] = rows
+    props = row["properties"]
+    assert (props["region_id"], props["year"]) == ("s1", 2024)
+    assert props["fire_count"] > 0 and float(props["fire_count"]).is_integer()

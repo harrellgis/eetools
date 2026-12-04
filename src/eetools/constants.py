@@ -285,6 +285,20 @@ VIIRS_NTL_BANDS = [
 # classes.
 VIIRS_NTL_MAX_QUALITY_FLAG = 1
 
+#################### VIIRS VNP64A1 Burned Area ##########################
+# 500 m monthly, 2012-03 to 2026-09 (metadata check 2026-12-04).
+# Probe 2026-12-04: Burn_Date is masked over unburned land, and QA shares
+# MCD64A1 bits 0 (land) and 1 (valid), so MODIS_BURNED_AREA_VALID_QA_BITS applies.
+VIIRS_BURNED_AREA_COLLECTION = "NASA/VIIRS/002/VNP64A1"
+VIIRS_BURN_DATE_BAND = "Burn_Date"
+VIIRS_BURNED_AREA_BANDS = [
+    VIIRS_BURN_DATE_BAND,
+    "Burn_Date_Uncertainty",
+    "QA",
+    "First_Day",
+    "Last_Day",
+]
+
 #################### ESA WorldCover ##########################
 ESA_BAND = "Map"
 # WorldCover v200 class codes -> clean lowercase names, for area-by-class summaries.
@@ -1355,6 +1369,16 @@ FIRMS_NATIVE_SCALE_M = 1000
 FIRMS_DEFAULT_MIN_CONFIDENCE = 30
 FIRMS_COUNT_COLUMNS: tuple[str, ...] = ("region_id", "year", "fire_count")
 
+# NOAA-20 VIIRS: 375 m daily, 2023-10-08 to present, near-real-time (catalog: not
+# science quality). Confidence: 0 low, 1 nominal, 2 high. Probe 2026-12-04:
+# non-detections have unmasked confidence 0, so use the Bright_ti4 mask to
+# identify detections. SNPP is not offered because delivery ended 2026-11-01.
+FIRMS_NOAA20_COLLECTION = "NASA/LANCE/NOAA20_VIIRS/C2"
+FIRMS_NOAA20_BANDS: list[str] = ["Bright_ti4", "confidence"]
+FIRMS_NOAA20_DETECTION_BAND = "Bright_ti4"
+FIRMS_NOAA20_NATIVE_SCALE_M = 375
+FIRMS_NOAA20_DEFAULT_MIN_CONFIDENCE = 1
+
 #################### MODIS MCD12Q2 land-surface phenology (E9) #######################
 # 500 m, one image per product year (catalog checked 2026-11-13: 2001-2024), up to two
 # vegetation cycles per year. Date bands are stored as days since 1970-01-01;
@@ -1390,6 +1414,36 @@ MODIS_MCD12Q2_SCALES: dict[str, float] = {
 }
 # Date-band fill value in the MCD12Q2 user guide; masked defensively.
 MODIS_MCD12Q2_FILL = 32767
+
+#################### VIIRS VNP22Q2 land-surface phenology ############################
+# 500 m yearly, 2013–2025 (metadata checked 2026-12-04); no cycle-count band.
+# Dates are day-of-year with offset -366 * (year - 2000), i.e. 366 slots per year
+# from 2000, not calendar days (VIIRS GLSP User Guide C2, 2023, Table 1). Probe
+# 2026-12-04: the 2022 minimum is 8053 = DOY 1.
+VIIRS_PHENOLOGY_COLLECTION = "NASA/VIIRS/002/VNP22Q2"
+VIIRS_PHENOLOGY_BASE_YEAR = 2000
+VIIRS_PHENOLOGY_DAYS_PER_YEAR = 366
+VIIRS_PHENOLOGY_FILL = 32767
+VIIRS_PHENOLOGY_BAND_MAP: dict[str, str] = {
+    f"{modis_phase}_{cycle}": f"{viirs_phase}_{cycle}"
+    for cycle in (1, 2)
+    for modis_phase, viirs_phase in (
+        ("Greenup", "Onset_Greenness_Increase"),
+        ("MidGreenup", "Date_Mid_Greenup_Phase"),
+        ("Maturity", "Onset_Greenness_Maximum"),
+        ("MidGreendown", "Date_Mid_Senescence_Phase"),
+        ("Senescence", "Onset_Greenness_Decrease"),
+        ("Dormancy", "Onset_Greenness_Minimum"),
+    )
+}
+VIIRS_PHENOLOGY_CYCLE_BAND = "NumCycles"
+VIIRS_PHENOLOGY_MID_GREENUP_BANDS = [
+    VIIRS_PHENOLOGY_BAND_MAP[band] for band in ("MidGreenup_1", "MidGreenup_2")
+]
+VIIRS_PHENOLOGY_DEFAULT_BANDS = [
+    VIIRS_PHENOLOGY_CYCLE_BAND,
+    *(band for band in MODIS_MCD12Q2_DATE_BANDS if band in VIIRS_PHENOLOGY_BAND_MAP),
+]
 
 #################### ESA CCI Biomass v6 (E9) #########################################
 # Community catalog assets (checked 2026-11-13). Main collection: one image per year,

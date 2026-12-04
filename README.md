@@ -243,6 +243,12 @@ Fire and phenology:
 - `get_mcd12q2(aoi, start_year, end_year)` (`eetools.sensors.modis.preprocessing`)
   returns MODIS land-surface phenology with every date band as a day-of-year of the
   product year. Values <= 0 or > 365 are dates in the previous or next year.
+- VIIRS continuity for when MODIS ends (`eetools.sensors.viirs.preprocessing`):
+  `get_viirs_burned_area_collection` (VNP64A1, 500 m monthly) adds the same `burned`
+  band as `get_modis_burned_area_collection`; `get_vnp22q2` (2013-2025) returns VNP22Q2
+  dates under the MCD12Q2 names as day-of-year, with `NumCycles` derived and capped at 2.
+  `get_firms` / `firms_counts` take `source="noaa20"` for NOAA-20 VIIRS 375 m active fire
+  (from 2023-10-08, near-real-time; counts are not comparable with MODIS 1 km counts).
 
 Biomass, radar and lidar:
 - `get_esa_cci_agb(aoi, years=None)` returns ESA CCI Biomass v6 maps (bands `AGB`, `SD`,

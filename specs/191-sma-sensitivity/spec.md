@@ -33,8 +33,8 @@ out_of_range(pixels, endmembers, bands) -> list[dict[str, Any]]
   `r = pixels - fcls(...)[0] @ endmembers.T`. One row per class × side (`low`: sto < -tol,
   `high`: sto > 1 + tol, tol = `_RANGE_TOL`, the same test as `qa_row`), 8 rows:
   `{"class", "side", "n_px", "share", "resid_<band>": mean r over those pixels}`
-  (NaN residuals when `n_px == 0`). The residual sign says which bands the simplex can't reach
-  (positive: pixel brighter than any mix in that band).
+  (NaN residuals when `n_px == 0`). The residual sign says which bands the joint FCLS fit
+  under- (positive) or over-predicts for those pixels; it is a fit trade-off, not a per-band limit.
 - Example: pixels inside the `TRUE_EM` simplex plus 5 % at `1.5 × GV` → the `GV/high` row has
   share 0.05 and positive `resid_B8`; `Shade/low` share 0.05; other rows share 0.
   `endmember_sensitivity(px, {"true": TRUE_EM, "dark_soil": M2})` → `true` row `mad_*` all 0,

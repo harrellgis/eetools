@@ -28,6 +28,7 @@ from eetools.constants import (
 )
 from eetools.utils import (
     db_to_linear,
+    get_season_window,
     linear_to_db,
     set_year,
     validate_collection_date_range,
@@ -225,27 +226,24 @@ def palsar2_scansar_composite(
     reducer: str = "median",
     linear: bool = False,
 ) -> ee.Image:
-    """Build a seasonal ScanSAR composite for one year.
-
-    Reduce each polarisation per pixel in linear power.
-    For scenes at -10 and -20 dB, the mean or median converts to about -12.6 dB (the dB midpoint is -15 dB).
+    """Build a seasonal ScanSAR composite by reducing backscatter in linear power.
 
     Args:
-        collection: Output of ``get_palsar2_scansar``, in dB or linear (read from each image's ``backscatter_unit``; anything other than 'linear' is treated as dB).
-        year: Composite year.
-        months: Inclusive (start_month, end_month) within ``year``, e.g. (6, 9) for June-September.
+        collection: ScanSAR scenes in dB or linear power covering the full window.
+        year: Calendar year of the end month, used as the composite label.
+        months: Inclusive (start_month, end_month), which may cross the year end (e.g. (12, 2)).
         polarizations: Polarisation bands to composite (default ('HH', 'HV')); must be bands of ``collection``.
         reducer: 'median' (default) or 'mean'.
         linear: Keep the reduced backscatter in linear power (default False, output in dB).
 
     Returns:
-        ee.Image with float polarisation bands (dB, or linear power when ``linear``), ``lin_mean`` (mean local incidence angle in degrees) and int ``scene_count`` (valid scenes per pixel, like S2 clear_count). Count is zero and backscatter masked where no scene falls in the window. Overlapping adjacent frames of one pass count that acquisition twice at the seam. The first scene sets the default projection so ``reduceResolution`` works, as in ``get_palsar2_yearly``. Properties: ``year``, ``start_month``, ``end_month``, ``reducer``, ``n_scenes`` (scenes in the window), ``backscatter_unit`` ('dB' or 'linear', matching the polarisation bands) and ``system:time_start`` (first day of ``start_month``).
+        Composite with polarisation bands (dB, or linear when ``linear``), ``lin_mean`` (degrees) and per-pixel ``scene_count`` (0 and backscatter masked where the window is empty). Properties: ``year``, ``start_month``, ``end_month``, ``reducer``, ``n_scenes``, ``backscatter_unit`` and ``system:time_start`` (window start).
 
     Raises:
-        ValueError: If ``months`` is invalid or crosses the year end, ``reducer`` is unknown, or ``polarizations`` is invalid.
+        ValueError: If ``months`` or ``polarizations`` is invalid, or ``reducer`` is unknown.
     """
     pols = _check_polarizations(polarizations)
-    m0, m1 = validate_season_months(months)
+    m0, m1 = validate_season_months(months, allow_cross_year=True)
     if reducer not in PALSAR2_SCANSAR_REDUCERS:
         raise ValueError(
             f"Unknown reducer '{reducer}'. Expected one of "
@@ -253,11 +251,8 @@ def palsar2_scansar_composite(
         )
     ee_reducer = ee.Reducer.median() if reducer == "median" else ee.Reducer.mean()
 
-    window = (
-        ee.ImageCollection(collection)
-        .filter(ee.Filter.calendarRange(year, year, "year"))
-        .filter(ee.Filter.calendarRange(m0, m1, "month"))
-    )
+    window_start, window_end = get_season_window(year, m0, m1)
+    window = ee.ImageCollection(collection).filterDate(window_start, window_end)
 
     def _to_linear(img: ee.Image) -> ee.Image:
         """Select polarisation bands in linear power."""
@@ -307,7 +302,7 @@ def palsar2_scansar_composite(
                 "reducer": reducer,
                 "n_scenes": n_scenes,
                 _UNIT_PROPERTY: "linear" if linear else "dB",
-                "system:time_start": ee.Date.fromYMD(year, m0, 1).millis(),
+                "system:time_start": window_start.millis(),
             }
         )
     )

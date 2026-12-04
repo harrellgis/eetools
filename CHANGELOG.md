@@ -7,10 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.30.0] - 2026-12-04
+## [0.31.0] - 2026-12-04
 
 ### Added
 - VIIRS continuity for MODIS fire and phenology (#78): `get_viirs_burned_area_collection` (VNP64A1) with the MCD64A1 `burned` band; `get_vnp22q2` (VNP22Q2) under MCD12Q2 band names and day-of-year units, with `NumCycles` derived from valid mid-greenup dates (capped at 2); `get_firms` / `firms_counts` `source="noaa20"` for NOAA-20 VIIRS 375 m active fire (confidence 0-2, default 1 keeps nominal and high). `add_modis_burned_band` gains a `burn_date_band` keyword.
+
+## [0.30.0] - 2026-12-04
+
+### Added
 - `eetools.local` computes pixel area, per-class areas, and frequency histograms locally. Install the `local` extra to calculate pixel area from a raster path (#66).
 - `eetools.sma` runs spectral mixture analysis on local reflectance arrays: FCLS unmixing (`fcls`, `unmix_pixels` with GV_shade and NDFI), the Souza QA checks (`sto_fractions`, `qa_row`), context-rule endmember candidates (`candidates`) and robust simplex-vertex endmembers (`vertex_spectra`). Ported from tgbs_rs with identical outputs. The `local` extra now adds `scipy` for `fcls` (#60).
 

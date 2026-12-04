@@ -105,7 +105,7 @@ def sto_fractions(
 
 def _nanmean(values: np.ndarray) -> float:
     """Average defined values, returning NaN if none are defined."""
-    return float(np.nanmean(values)) if (~np.isnan(values)).any() else float("nan")
+    return float("nan") if np.isnan(values).all() else float(np.nanmean(values))
 
 
 def qa_row(
@@ -221,34 +221,24 @@ def out_of_range(
     Returns:
         Rows in class order, low then high, with counts, shares and mean FCLS residuals.
     """
-    if len(bands) != pixels.shape[1]:
-        raise ValueError("bands must match the number of pixel columns")
+    if len(set(bands)) != len(bands) or len(bands) != pixels.shape[1]:
+        raise ValueError("bands must be unique and match the number of pixel columns")
     fractions, _ = fcls(pixels, endmembers)
     sto = sto_fractions(pixels, endmembers)
     residuals = pixels - fractions @ endmembers.T
-    n = len(pixels)
+    n, nb = pixels.shape
     rows: list[dict[str, Any]] = []
     for i, name in enumerate(CLASSES):
         low = sto[:, i] < -_RANGE_TOL
         high = sto[:, i] > 1 + _RANGE_TOL
         for side, mask in (("low", low), ("high", high)):
             n_px = int(mask.sum())
-            means = (
-                residuals[mask].mean(axis=0) if n_px else np.full(len(bands), np.nan)
-            )
-            row = {
-                "class": name,
-                "side": side,
-                "n_px": n_px,
+            means = residuals[mask].mean(axis=0) if n_px else np.full(nb, np.nan)
+            rows.append({
+                "class": name, "side": side, "n_px": n_px,
                 "share": n_px / n if n else np.nan,
-            }
-            row.update(
-                {
-                    f"resid_{band}": float(mean)
-                    for band, mean in zip(bands, means, strict=True)
-                }
-            )
-            rows.append(row)
+                **{f"resid_{b}": float(m) for b, m in zip(bands, means, strict=True)},
+            })  # fmt: skip
     return rows
 
 

@@ -188,6 +188,8 @@ def test_out_of_range_matches_qa_row() -> None:
 def test_out_of_range_raises() -> None:
     with pytest.raises(ValueError, match="bands"):
         sma.out_of_range(SPECTRA["GV"][None, :], TRUE_EM, BANDS[:-1])
+    with pytest.raises(ValueError, match="unique"):
+        sma.out_of_range(SPECTRA["GV"][None, :], TRUE_EM, BANDS[:-1] + BANDS[:1])
 
 
 @pytest.mark.filterwarnings("error")

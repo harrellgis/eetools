@@ -75,7 +75,7 @@ no_implicit_optional = true
 # imports resolve to Any. Exempt them rather than littering the code with
 # per-line ignores; our own annotations are still checked.
 [[tool.mypy.overrides]]
-module = ["ee.*", "geopandas.*", "shapely.*", "seaborn.*", "pandas.*", "google.cloud.*"]
+module = ["ee.*", "geopandas.*", "shapely.*", "seaborn.*", "pandas.*", "google.cloud.*", "rasterio.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

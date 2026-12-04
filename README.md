@@ -61,10 +61,12 @@ Extra features live behind [optional extras](https://packaging.python.org/en/lat
 | Extra | Adds | For |
 | --- | --- | --- |
 | `notebook` | [`geemap`](https://geemap.org/) | Interactive Earth Engine map visualization in Jupyter notebooks |
+| `local` | [`rasterio`](https://rasterio.readthedocs.io/) | Pixel area from local raster files with `eetools.local` |
 
 ```bash
 # Local development — include an extra (or use --all-extras)
 uv sync --extra notebook
+uv sync --extra local
 
 # As a dependency in another project
 uv pip install -e "/path/to/eetools[notebook]"

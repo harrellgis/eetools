@@ -193,6 +193,10 @@ Every composite builder (`build_composite`, `build_period_composites`,
   observations, with the window's start and end as boundaries (FORCE's clear-sky gap
   statistic). It needs a window, so `build_composite` doesn't offer it.
 
+Cost, from one profiled export (4 km × 4 km, 10 m, 25 Sentinel-2 scenes, B4 and B8; one
+run per variant, so differences under ~20% are noise): `"doy"` cost nothing measurable
+(13.0 EECU-s against a 15.7 EECU-s baseline), and `"gap"` added about a third (21.3 EECU-s).
+
 These layers show whether a composite leans early or late in its window, or is "clear"
 only at its ends, which a scene list cannot: cloud masking makes each pixel's usable
 dates different. `collection_lineage(collection, periods, region=...)` lists the scenes in each

@@ -570,23 +570,26 @@ def snapped_transform(
     return _transform_from_ring(ring, scale)
 
 
-def _transform_from_ring(ring: list[list[float]], scale: float) -> list[float]:
+def _transform_from_ring(
+    ring: list[list[float]], scale: float, y_scale: float | None = None
+) -> list[float]:
     # Snap outward, but treat edges within GRID_SNAP_TOLERANCE_PX of a grid line as
     # on it (floating-point noise from a round trip through EPSG:4326).
     tol = GRID_SNAP_TOLERANCE_PX
     xs = [pt[0] for pt in ring]
     ys = [pt[1] for pt in ring]
     x0 = round(math.floor(min(xs) / scale + tol) * scale, 10)
-    y0 = round(math.ceil(max(ys) / scale - tol) * scale, 10)
-    return [float(scale), 0.0, float(x0), 0.0, -float(scale), float(y0)]
+    y_scale = scale if y_scale is None else y_scale
+    y0 = round(math.ceil(max(ys) / y_scale - tol) * y_scale, 10)
+    return [float(scale), 0.0, float(x0), 0.0, -float(y_scale), float(y0)]
 
 
 def _grid_shape(ring: list[list[float]], transform: list[float]) -> tuple[int, int]:
     """(width, height) in pixels of the snapped grid covering ``ring``."""
-    scale, x0, y0 = transform[0], transform[2], transform[5]
+    sx, _, x0, _, sy, y0 = transform
     tol = GRID_SNAP_TOLERANCE_PX
-    width = math.ceil((max(pt[0] for pt in ring) - x0) / scale - tol)
-    height = math.ceil((y0 - min(pt[1] for pt in ring)) / scale - tol)
+    width = math.ceil((max(pt[0] for pt in ring) - x0) / sx - tol)
+    height = math.ceil((y0 - min(pt[1] for pt in ring)) / -sy - tol)
     return max(width, 1), max(height, 1)
 
 
@@ -731,6 +734,82 @@ def export_image_to_gcs(
         task.start()
         logger.info("Export started: gs://%s/%s.tif", bucket, prefix)
     return task
+
+
+def fetch_pixels(
+    image: ee.Image,
+    region: ee.Geometry,
+    *,
+    scale: float | None = None,
+    crs: str = "EPSG:4326",
+    crs_transform: list[float] | None = None,
+    bands: list[str] | None = None,
+    dtype: Literal["int16", "uint8", "uint16", "float32"] = "float32",
+    nodata: float | None = None,
+    file_format: Literal["NUMPY_NDARRAY", "GEO_TIFF"] = "NUMPY_NDARRAY",
+) -> Any:
+    """Fetch pixels synchronously for a small region.
+
+    Uses one ``getInfo()`` for bounds. ComputePixels limits are ~48 MB and 32768 pixels per side.
+
+    Args:
+        image: Source image.
+        region: Geometry to clip to and cover with the output grid.
+        scale: Positive pixel size in CRS units; pass exactly one of scale and crs_transform.
+        crs: Output CRS code.
+        crs_transform: North-up affine defining the lattice to snap the grid to.
+        bands: Ordered bands to fetch; None fetches all bands.
+        dtype: Pixel type to cast to after filling masked pixels.
+        nodata: Fill inside the grid where pixels are masked or outside the region; defaults by dtype.
+        file_format: Structured NumPy array or GeoTIFF encoding.
+
+    Returns:
+        A structured array of shape (height, width) with one field per band, or GeoTIFF bytes.
+
+    Raises:
+        ValueError: If the grid parameters, dtype, or file format are invalid.
+    """
+    if (scale is None) == (crs_transform is None):
+        raise ValueError("Pass exactly one of scale or crs_transform.")
+    if scale is not None and (not math.isfinite(scale) or scale <= 0):
+        raise ValueError(f"scale must be finite and > 0, got {scale}.")
+    if crs_transform is not None:
+        if len(crs_transform) != 6 or not all(
+            isinstance(v, (int, float)) and math.isfinite(v) for v in crs_transform
+        ):
+            raise ValueError("crs_transform must have 6 finite numeric elements.")
+        sx, shear_x, tx, shear_y, sy, ty = crs_transform
+        if shear_x or shear_y or sx <= 0 or sy >= 0:
+            raise ValueError("crs_transform must be north-up.")
+    fill = _resolve_nodata(dtype, nodata)
+    if file_format not in ("NUMPY_NDARRAY", "GEO_TIFF"):
+        raise ValueError(f"Unknown file_format: {file_format!r}.")
+
+    coords = ee.Geometry(region).bounds(1, ee.Projection(crs)).coordinates()
+    ring = cast(list[list[list[float]]], coords.getInfo())[0]  # bounds() is one ring
+    if scale is not None:
+        transform = _transform_from_ring(ring, scale)
+    else:
+        transform = _transform_from_ring([[x - tx, y - ty] for x, y in ring], sx, -sy)
+        transform[2] += tx
+        transform[5] += ty
+    width, height = _grid_shape(ring, transform)
+    affine_keys = ("scaleX", "shearX", "translateX", "shearY", "scaleY", "translateY")
+    out = _cast_image(
+        ee.Image(image).clip(region).unmask(fill, sameFootprint=False), dtype
+    )
+    request: dict[str, Any] = {
+        "expression": out,
+        "fileFormat": file_format,
+        "grid": {
+            "crsCode": crs,
+            "affineTransform": dict(zip(affine_keys, transform, strict=True)),
+            "dimensions": {"width": width, "height": height},
+        },
+    }
+    if bands is not None:
+        request["bandIds"] = bands
+    return ee.data.computePixels(request)
 
 
 def export_table_to_gcs(

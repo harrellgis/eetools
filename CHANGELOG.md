@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `io.fetch_pixels` synchronously fetches small Earth Engine regions on a snapped grid as a structured NumPy array or GeoTIFF bytes (#68).
+
 ## [0.28.0] - 2026-12-04
 
 ### Added

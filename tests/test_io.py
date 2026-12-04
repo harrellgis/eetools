@@ -8,6 +8,7 @@ effects.
 """
 
 from collections.abc import Iterator
+from types import ModuleType
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -723,6 +724,123 @@ def test_snapped_transform_live_grid_origin(ee_session):
     ring = region.bounds(1, real_ee.Projection("EPSG:32737")).coordinates().getInfo()[0]
     assert x0 <= min(p[0] for p in ring) < x0 + 10
     assert y0 - 10 < max(p[1] for p in ring) <= y0
+
+
+# --------------------------------------------------------------------------- #
+# Synchronous pixel fetch                                                     #
+# --------------------------------------------------------------------------- #
+@pytest.fixture
+def fetch_bounds(mock_ee: MagicMock) -> MagicMock:
+    get_info = (
+        mock_ee.Geometry.return_value.bounds.return_value.coordinates.return_value.getInfo
+    )
+    get_info.return_value = [[[23, 11], [43, 11], [43, 26], [23, 26], [23, 11]]]
+    return get_info
+
+
+def test_fetch_pixels_scale_grid(mock_ee: MagicMock, fetch_bounds: MagicMock) -> None:
+    result = io.fetch_pixels("IMAGE", "REGION", scale=10, crs="EPSG:32737")
+
+    fetch_bounds.assert_called_once_with()
+    mock_ee.Projection.assert_called_once_with("EPSG:32737")
+    mock_ee.Geometry.return_value.bounds.assert_called_once_with(
+        1, mock_ee.Projection.return_value
+    )
+    mock_ee.data.computePixels.assert_called_once()
+    request = mock_ee.data.computePixels.call_args.args[0]
+    assert request["grid"] == {
+        "crsCode": "EPSG:32737",
+        "affineTransform": {
+            "scaleX": 10,
+            "shearX": 0,
+            "translateX": 20,
+            "shearY": 0,
+            "scaleY": -10,
+            "translateY": 30,
+        },
+        "dimensions": {"width": 3, "height": 2},
+    }
+    assert request["fileFormat"] == "NUMPY_NDARRAY"
+    assert "bandIds" not in request
+    assert result is mock_ee.data.computePixels.return_value
+
+
+def test_fetch_pixels_transform_and_geotiff(
+    mock_ee: MagicMock, fetch_bounds: MagicMock
+) -> None:
+    geotiff = bytes([73, 73, 42, 0])
+    mock_ee.data.computePixels.return_value = geotiff
+
+    result = io.fetch_pixels(
+        "IMAGE",
+        "REGION",
+        crs_transform=[10, 0, 5, 0, -5, 2],
+        bands=["red", "nir"],
+        dtype="int16",
+        nodata=-99,
+        file_format="GEO_TIFF",
+    )
+
+    fetch_bounds.assert_called_once_with()
+    request = mock_ee.data.computePixels.call_args.args[0]
+    assert request["grid"]["affineTransform"] == {
+        "scaleX": 10,
+        "shearX": 0,
+        "translateX": 15,
+        "shearY": 0,
+        "scaleY": -5,
+        "translateY": 27,
+    }
+    assert request["grid"]["dimensions"] == {"width": 3, "height": 4}
+    assert request["bandIds"] == ["red", "nir"]
+    assert request["fileFormat"] == "GEO_TIFF"
+    mock_ee.Image.assert_called_once_with("IMAGE")
+    clip = mock_ee.Image.return_value.clip
+    clip.assert_called_once_with("REGION")
+    unmask = clip.return_value.unmask
+    unmask.assert_called_once_with(-99, sameFootprint=False)
+    unmask.return_value.toInt16.assert_called_once_with()
+    assert request["expression"] is unmask.return_value.toInt16.return_value
+    assert result is geotiff
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "error"),
+    [
+        ({}, "exactly one"),
+        ({"scale": 10, "crs_transform": [10, 0, 0, 0, -10, 0]}, "exactly one"),
+        ({"scale": 0}, "scale"),
+        ({"crs_transform": [10, 0]}, "crs_transform"),
+        ({"crs_transform": [10, 0, "x", 0, -10, 0]}, "crs_transform"),
+        ({"crs_transform": [10, 1, 0, 0, -10, 0]}, "north-up"),
+        ({"crs_transform": [10, 0, 0, 1, -10, 0]}, "north-up"),
+        ({"crs_transform": [10, 0, 0, 0, 0, 0]}, "north-up"),
+        ({"crs_transform": [10, 0, 0, 0, 10, 0]}, "north-up"),
+        ({"scale": 10, "dtype": "float64"}, "dtype"),
+        ({"scale": 10, "file_format": "PNG"}, "file_format"),
+    ],
+)
+def test_fetch_pixels_invalid_input(
+    mock_ee: MagicMock, kwargs: dict[str, object], error: str
+) -> None:
+    with pytest.raises(ValueError, match=error):
+        io.fetch_pixels("IMAGE", "REGION", **kwargs)
+    assert mock_ee.mock_calls == []
+
+
+@pytest.mark.ee
+def test_fetch_pixels_live_masked_half(ee_session: ModuleType) -> None:
+    crs = "EPSG:32737"
+    region = ee_session.Geometry.Rectangle(
+        [500000, 9600000, 500040, 9600020], crs, False
+    )
+    half = ee_session.Geometry.Rectangle([500000, 9600000, 500020, 9600020], crs, False)
+    image = ee_session.Image.constant(7).clip(half)
+
+    result = io.fetch_pixels(image, region, scale=10, crs=crs)
+
+    assert result.shape == (2, 4)
+    assert result["constant"].tolist() == [[7, 7, -9999, -9999]] * 2
 
 
 # --------------------------------------------------------------------------- #

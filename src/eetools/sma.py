@@ -103,6 +103,11 @@ def sto_fractions(
 # --------------------------------------------------------------------------- #
 
 
+def _nanmean(values: np.ndarray) -> float:
+    """Average defined values, returning NaN if none are defined."""
+    return float("nan") if np.isnan(values).all() else float(np.nanmean(values))
+
+
 def qa_row(
     pixels: np.ndarray,
     endmembers: np.ndarray,
@@ -147,6 +152,94 @@ def qa_row(
         row[f"rms_{rms_stat}"] <= rms_max and row["in_range_min"] >= in_range_min
     )
     return row
+
+
+def endmember_sensitivity(
+    pixels: np.ndarray,
+    sets: dict[str, np.ndarray],
+    *,
+    baseline: str | None = None,
+    rms_max: float = 0.05,
+    rms_stat: Literal["mean", "median", "p95"] = "mean",
+    in_range_min: float = 0.98,
+) -> list[dict[str, Any]]:
+    """Compare unmixing outputs across endmember sets.
+
+    Args:
+        pixels: Pixel-by-band reflectance in the same band order as the matrices.
+        sets: Named band-by-class matrices with columns in CLASSES order.
+        baseline: Reference set name, defaulting to the first key in sets.
+        rms_max: Maximum acceptable RMS in reflectance units.
+        rms_stat: RMS statistic to compare with rms_max.
+        in_range_min: Minimum share of in-range fractions required per class.
+
+    Returns:
+        Rows in set order: set, qa_row fields, mean_<metric> and mad_<metric> vs baseline.
+    """
+    if not sets:
+        raise ValueError("sets must contain at least one endmember matrix")
+    if baseline is None:
+        baseline = next(iter(sets))
+    if baseline not in sets:
+        raise ValueError(f"unknown baseline: {baseline!r}")
+    reference = unmix_pixels(pixels, sets[baseline])
+    rows = []
+    for name, endmembers in sets.items():
+        out = reference if name == baseline else unmix_pixels(pixels, endmembers)
+        qa = qa_row(
+            pixels,
+            endmembers,
+            out,
+            rms_max=rms_max,
+            rms_stat=rms_stat,
+            in_range_min=in_range_min,
+        )
+        row = {"set": name, **qa}
+        for metric in OUTPUT_METRICS:
+            if metric == "RMS":
+                continue
+            values = out[metric]
+            row[f"mean_{metric}"] = _nanmean(values)
+            if name == baseline and len(pixels):
+                row[f"mad_{metric}"] = 0.0
+            else:
+                row[f"mad_{metric}"] = _nanmean(np.abs(values - reference[metric]))
+        rows.append(row)
+    return rows
+
+
+def out_of_range(
+    pixels: np.ndarray, endmembers: np.ndarray, bands: list[str]
+) -> list[dict[str, Any]]:
+    """Diagnose out-of-range fractions and their band residuals.
+
+    Args:
+        pixels: Pixel-by-band reflectance observations.
+        endmembers: Band-by-class reflectance matrix with columns in CLASSES order.
+        bands: Band names in pixel column order.
+
+    Returns:
+        Rows in class order, low then high, with counts, shares and mean FCLS residuals.
+    """
+    if len(set(bands)) != len(bands) or len(bands) != pixels.shape[1]:
+        raise ValueError("bands must be unique and match the number of pixel columns")
+    fractions, _ = fcls(pixels, endmembers)
+    sto = sto_fractions(pixels, endmembers)
+    residuals = pixels - fractions @ endmembers.T
+    n, nb = pixels.shape
+    rows: list[dict[str, Any]] = []
+    for i, name in enumerate(CLASSES):
+        low = sto[:, i] < -_RANGE_TOL
+        high = sto[:, i] > 1 + _RANGE_TOL
+        for side, mask in (("low", low), ("high", high)):
+            n_px = int(mask.sum())
+            means = residuals[mask].mean(axis=0) if n_px else np.full(nb, np.nan)
+            rows.append({
+                "class": name, "side": side, "n_px": n_px,
+                "share": n_px / n if n else np.nan,
+                **{f"resid_{b}": float(m) for b, m in zip(bands, means, strict=True)},
+            })  # fmt: skip
+    return rows
 
 
 # --------------------------------------------------------------------------- #

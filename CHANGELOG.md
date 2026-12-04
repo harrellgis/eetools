@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `eetools.sma.endmember_sensitivity` compares unmixing QA, metric means and mean absolute differences across endmember sets, and `eetools.sma.out_of_range` reports out-of-range fractions and mean band residuals by class and side (#191).
+
 ### Fixed
 - Date validation accepts exclusive end dates through the newest monthly image's period (#192).
 

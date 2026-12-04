@@ -1,4 +1,4 @@
-"""Test Sentinel-2 cloud-mask methods and buffering."""
+"""Test Sentinel-2 cloud-mask methods and mask buffering."""
 
 from unittest.mock import Mock, patch
 
@@ -199,3 +199,59 @@ def test_buffer_cloud_mask_dilates_across_meridian() -> None:
             .getInfo()
         )
         assert value == expected
+
+
+# --------------------------------------------------------------------------- #
+# Water-mask buffer                                                           #
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize("water_buffer_m", [0, 30])
+def test_get_s2_sr_collection_buffers_water_mask(water_buffer_m: float) -> None:
+    with (
+        patch.object(preprocessing, "validate_s2_sr_date_range"),
+        patch.object(preprocessing, "build_cloudfree_s2sr_col") as build,
+        patch.object(preprocessing, "build_s2_non_water_mask") as build_water,
+        patch.object(preprocessing, "apply_water_mask") as apply_water,
+    ):
+        processed = build.return_value.map.return_value
+        non_water_mask = build_water.return_value
+        preprocessing.get_s2_sr_collection(
+            "AOI", "S", "E", water_buffer_m=water_buffer_m
+        )
+
+        build_water.assert_called_once_with(processed)
+        if water_buffer_m > 0:
+            non_water_mask.focalMin.assert_called_once_with(
+                water_buffer_m, units="meters"
+            )
+            expected_mask = non_water_mask.focalMin.return_value
+        else:
+            non_water_mask.focalMin.assert_not_called()
+            expected_mask = non_water_mask
+        image = Mock()
+        processed.map.call_args.args[0](image)
+        apply_water.assert_called_once_with(image, expected_mask)
+
+
+def test_get_s2_sr_collection_ignores_buffer_without_water_masking() -> None:
+    with (
+        patch.object(preprocessing, "validate_s2_sr_date_range"),
+        patch.object(preprocessing, "build_cloudfree_s2sr_col") as build,
+        patch.object(preprocessing, "build_s2_non_water_mask") as build_water,
+    ):
+        result = preprocessing.get_s2_sr_collection(
+            "AOI", "S", "E", apply_water_masking=False, water_buffer_m=30
+        )
+
+    build_water.assert_not_called()
+    assert result is build.return_value.map.return_value
+
+
+def test_get_s2_sr_collection_rejects_negative_water_buffer_before_date_check() -> None:
+    with (
+        patch.object(preprocessing, "validate_s2_sr_date_range") as dates,
+        pytest.raises(ValueError, match="water_buffer_m"),
+    ):
+        preprocessing.get_s2_sr_collection("AOI", "S", "E", water_buffer_m=-1)
+    dates.assert_not_called()

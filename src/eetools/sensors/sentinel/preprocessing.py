@@ -84,6 +84,7 @@ def get_s2_sr_collection(
     cs_band: str = CS_PLUS_BAND,
     cs_threshold: float = CS_PLUS_THRESH,
     cloud_buffer_m: float = 0,
+    water_buffer_m: float = 0,
 ) -> ee.ImageCollection:
     """Build a cloud- and water-masked Sentinel-2 SR collection with spectral indices.
 
@@ -99,15 +100,16 @@ def get_s2_sr_collection(
         cs_band: Cloud Score+ band, 'cs_cdf' (default, CS_PLUS_BAND) or 'cs'. Ignored for s2cloudless.
         cs_threshold: Cloud Score+ clear threshold in [0, 1] (default CS_PLUS_THRESH, 0.60); higher masks more. Ignored for s2cloudless.
         cloud_buffer_m: Metres of cloud-mask dilation (default 0, off), in addition to BUFFER_M for s2cloudless.
+        water_buffer_m: Metres to grow the water mask (default 0, off). Ignored without water masking.
 
     Returns:
         ee.ImageCollection with SR bands scaled to [0, 1] and index bands appended.
 
     Raises:
-        ValueError: if apply_water_masking is True but the index selection omits NDVI or MNDWI
-            (both required by the spectral water mask), or if ``cloud_mask``,
-            ``cs_band``, ``cs_threshold`` or ``cloud_buffer_m`` is invalid.
+        ValueError: If water masking is enabled without NDVI or MNDWI, cloud-mask options are invalid, or water_buffer_m is negative.
     """
+    if water_buffer_m < 0:
+        raise ValueError(f"water_buffer_m must be nonnegative, got {water_buffer_m}.")
     validate_s2_cloud_mask_args(cloud_mask, cs_band, cs_threshold, cloud_buffer_m)
     validate_s2_sr_date_range(aoi, start_date, end_date)
     if apply_water_masking:
@@ -131,4 +133,6 @@ def get_s2_sr_collection(
         return s2_processed
 
     non_water_mask = build_s2_non_water_mask(s2_processed)
+    if water_buffer_m > 0:
+        non_water_mask = non_water_mask.focalMin(water_buffer_m, units="meters")
     return s2_processed.map(lambda img: apply_water_mask(img, non_water_mask))

@@ -266,6 +266,12 @@ Static canopy height baselines sit next to `get_canopy_height` (Meta 1 m) in
   `canopy_height_sd`, with no-data 255 masked.
 - `get_glad_canopy_height_2019(aoi=None, pin_projection=False)` returns GLAD 30 m, with
   the water, snow and no-data codes masked.
+- `get_glad_forest_height(aoi=None)` returns GLAD GLCLU2020 at ~30 m
+  (Potapov et al. 2022, CC BY 4.0). Bands `canopy_height_2000` and
+  `canopy_height_2020` are uint8 metres. Select `canopy_height_change` for
+  signed int16 change in metres (2020 minus 2000, negative for loss). Zero is
+  retained for below 3 m, non-forest and water, so changes to or from zero
+  indicate crossing the 3 m mapping floor.
 - `get_echosat(aoi=None, years=None, mask_water=True, pin_projection=False)` returns
   ECHOSAT annual canopy height for 2018-2024 at 10 m, as float metres, one
   `canopy_height_<year>` band per year. The source is int16 centimetres. ECHOSAT has
@@ -273,9 +279,10 @@ Static canopy height baselines sit next to `get_canopy_height` (Meta 1 m) in
   `get_echosat_collection` returns the same data as one `canopy_height` image per
   year, for the time-series tools.
 
-ETH, GLAD and Meta are single-epoch baselines, so never difference one product against
-another. ECHOSAT is one consistent annual series, so differences within it are
-meaningful, but treat changes of a metre or two as noise.
+ETH, GLAD 2019 and Meta are single-epoch baselines, so never difference one product
+against another. ECHOSAT is one consistent annual series, and GLAD GLCLU2020 maps 2000
+and 2020 with one model, so differences within each are meaningful, but treat ECHOSAT
+changes of a metre or two as noise.
 
 `get_canopy_height(asset=...)` loads another canopy height image or collection in place
 of Meta v1, for example a project's Meta/WRI CHMv2 clip. The first band becomes

@@ -4,8 +4,12 @@ from typing import Any, Literal
 
 import numpy as np
 
+from eetools.constants import S2_BAND_MAP
+
 CLASSES = ("GV", "NPV", "Soil", "Shade")
 SUM_TO_ONE_WEIGHT = 100.0
+VERTEX_MAX_ITER = 50
+VERTEX_TOL = 1e-6
 _SHADE_EPS = 1e-6
 _RANGE_TOL = 1e-3
 OUTPUT_METRICS = ("GV", "NPV", "Soil", "Shade", "GV_shade", "NDFI", "RMS")
@@ -143,3 +147,118 @@ def qa_row(
         row[f"rms_{rms_stat}"] <= rms_max and row["in_range_min"] >= in_range_min
     )
     return row
+
+
+# --------------------------------------------------------------------------- #
+# Endmember selection                                                         #
+# --------------------------------------------------------------------------- #
+
+
+def _nd(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return (a - b) / (a + b)
+
+
+def candidates(
+    refl: np.ndarray,
+    bands: list[str],
+    woody_gv: np.ndarray,
+    woody_nonwoody: np.ndarray,
+    chm_valid: np.ndarray,
+    *,
+    band_map: dict[str, str] = S2_BAND_MAP,
+    chm_valid_min: float = 0.9,
+    gv_woody_min: float = 0.9,
+    gv_ndvi_top: float = 0.05,
+    npv_ndvi_max: float = 0.3,
+    npv_ndti_top: float = 0.10,
+    soil_ndvi_max: float = 0.2,
+    soil_mndwi_max: float = 0.0,
+    soil_ndti_bottom: float = 0.10,
+) -> dict[str, np.ndarray]:
+    """Select GV, NPV and Soil candidates from pooled pixels.
+
+    Args:
+        refl: Reflectance in (pixels, bands).
+        bands: Reflectance band names in column order.
+        woody_gv: Woody fractions at gv_height_m, aligned with refl.
+        woody_nonwoody: Woody fractions at nonwoody_height_m, aligned with refl.
+        chm_valid: Valid CHM fractions aligned with refl.
+        band_map: Logical reflectance band names mapped to names in bands.
+        chm_valid_min: Minimum valid CHM fraction.
+        gv_woody_min: Minimum woody fraction for GV.
+        gv_ndvi_top: Share of woody pixels to keep by highest NDVI.
+        npv_ndvi_max: Maximum NDVI for NPV.
+        npv_ndti_top: Share of eligible NPV pixels to keep by highest NDTI.
+        soil_ndvi_max: Maximum NDVI for Soil.
+        soil_mndwi_max: Exclusive upper MNDWI limit for Soil.
+        soil_ndti_bottom: Share of eligible Soil pixels to keep by lowest NDTI.
+
+    Returns:
+        Boolean masks keyed by GV, NPV and Soil.
+    """
+    b = {name: refl[:, i] for i, name in enumerate(bands)}
+    ndvi = _nd(b[band_map["nir"]], b[band_map["red"]])
+    ndti = _nd(b[band_map["swir1"]], b[band_map["swir2"]])
+    mndwi = _nd(b[band_map["green"]], b[band_map["swir1"]])
+    ok = (chm_valid >= chm_valid_min) & np.isfinite(ndvi) & np.isfinite(ndti)
+
+    def top(mask: np.ndarray, x: np.ndarray, share: float) -> np.ndarray:
+        if not mask.any():
+            return mask
+        return mask & (x >= np.quantile(x[mask], 1 - share))
+
+    def bottom(mask: np.ndarray, x: np.ndarray, share: float) -> np.ndarray:
+        if not mask.any():
+            return mask
+        return mask & (x <= np.quantile(x[mask], share))
+
+    woody = ok & (woody_gv >= gv_woody_min)
+    open_ = ok & (woody_nonwoody == 0)
+    npv = open_ & (ndvi <= npv_ndvi_max)
+    soil = open_ & (ndvi <= soil_ndvi_max) & (mndwi < soil_mndwi_max)
+    return {
+        "GV": top(woody, ndvi, gv_ndvi_top),
+        "NPV": top(npv, ndti, npv_ndti_top),
+        "Soil": bottom(soil, ndti, soil_ndti_bottom),
+    }
+
+
+def _plane_distance(x: np.ndarray, others: np.ndarray) -> np.ndarray:
+    """Measure distance from each spectrum to the span through the origin."""
+    if others.shape[1] == 0:
+        return np.linalg.norm(x, axis=1)
+    q, _ = np.linalg.qr(others)
+    return np.linalg.norm(x - (x @ q) @ q.T, axis=1)
+
+
+def vertex_spectra(
+    pools: dict[str, np.ndarray],
+    fixed: dict[str, np.ndarray],
+    top: float,
+    min_px: int,
+) -> tuple[dict[str, np.ndarray], int, bool]:
+    """Find robust simplex vertices with Shade at zero reflectance.
+
+    Args:
+        pools: Candidate pixel-by-band spectra keyed by derived class.
+        fixed: Fixed spectra by class, including borrowed spectra used in the planes.
+        top: Share farthest from the plane of the other spectra and Shade, or 1 for the full-pool median.
+        min_px: Minimum pixels in the median, capped at the pool size.
+
+    Returns:
+        Spectra keyed by class, iteration count and convergence flag.
+    """
+    spec = {c: np.median(p, axis=0) for c, p in pools.items()}
+    if top >= 1.0:
+        return spec, 0, True
+    for it in range(1, VERTEX_MAX_ITER + 1):
+        before = {c: s.copy() for c, s in spec.items()}
+        for c, pool in pools.items():
+            others = [s for o, s in {**fixed, **spec}.items() if o != c]
+            d = _plane_distance(pool, np.column_stack(others) if others else pool[:0].T)
+            k = min(len(pool), max(int(np.ceil(top * len(pool))), min_px))
+            spec[c] = np.median(pool[np.argsort(d, kind="stable")[-k:]], axis=0)
+        if all(np.max(np.abs(spec[c] - before[c])) <= VERTEX_TOL for c in spec):
+            return spec, it, True
+    return spec, VERTEX_MAX_ITER, False

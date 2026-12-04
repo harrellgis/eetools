@@ -1,12 +1,16 @@
-"""Test local spectral unmixing and QA."""
+"""Test local spectral unmixing, QA and endmember selection."""
 
 import subprocess
 import sys
+from typing import NamedTuple
 
 import numpy as np
 import pytest
 
 from eetools import sma
+from eetools.constants import L8_BAND_MAP, L8_BANDS
+
+BANDS = ["B2", "B3", "B4", "B8", "B11", "B12"]
 
 SPECTRA = {
     "GV": np.array([0.03, 0.06, 0.03, 0.40, 0.18, 0.08]),
@@ -121,3 +125,125 @@ def test_import_sma_does_not_load_scipy() -> None:
         capture_output=True,
         text=True,
     )
+
+
+# --------------------------------------------------------------------------- #
+# Endmember selection                                                         #
+# --------------------------------------------------------------------------- #
+
+
+class _Sample(NamedTuple):
+    refl: np.ndarray
+    woody_gv: np.ndarray
+    woody_nonwoody: np.ndarray
+    chm_valid: np.ndarray
+
+
+def sample(
+    rng: np.random.Generator, n_each: int = 400, noise: float = 0.003
+) -> _Sample:
+    """n_each pure GV, NPV and Soil pixels plus n_each 50/50 GV-NPV mixes."""
+    rows, wg, wn = [], [], []
+    for cls, w5, w2 in (("GV", 1.0, 1.0), ("NPV", 0.0, 0.0), ("Soil", 0.0, 0.0)):
+        rows.append(SPECTRA[cls] + rng.normal(0, noise, (n_each, 6)))
+        wg += [w5] * n_each
+        wn += [w2] * n_each
+    rows.append(
+        0.5 * SPECTRA["GV"] + 0.5 * SPECTRA["NPV"] + rng.normal(0, noise, (n_each, 6))
+    )
+    wg += [0.5] * n_each
+    wn += [1.0] * n_each
+    refl = np.clip(np.concatenate(rows), 0.001, 1)
+    return _Sample(refl, np.array(wg), np.array(wn), np.ones(len(refl)))
+
+
+@pytest.fixture
+def rng() -> np.random.Generator:
+    return np.random.default_rng(0)
+
+
+def test_candidates_follow_rules(rng: np.random.Generator) -> None:
+    s = sample(rng)
+    m = sma.candidates(s.refl, BANDS, s.woody_gv, s.woody_nonwoody, s.chm_valid)
+    n = 400
+    gv, npv, soil = m["GV"], m["NPV"], m["Soil"]
+    assert gv[:n].sum() == pytest.approx(0.05 * n, abs=2) and not gv[n:].any()
+    assert npv[n : 2 * n].any() and not npv[:n].any() and not npv[3 * n :].any()
+    assert soil[2 * n : 3 * n].any() and not soil[: 2 * n].any()
+    # NPV comes from the high-NDTI end of the open pool, Soil from the low end.
+    assert not (npv & soil).any()
+
+
+def test_chm_valid_gate(rng: np.random.Generator) -> None:
+    s = sample(rng)
+    s.chm_valid[:] = 0.5
+    m = sma.candidates(s.refl, BANDS, s.woody_gv, s.woody_nonwoody, s.chm_valid)
+    assert not any(v.any() for v in m.values())
+
+
+def test_candidates_match_renamed_bands(rng: np.random.Generator) -> None:
+    s = sample(rng)
+    expected = sma.candidates(s.refl, BANDS, s.woody_gv, s.woody_nonwoody, s.chm_valid)
+    actual = sma.candidates(
+        s.refl,
+        L8_BANDS,
+        s.woody_gv,
+        s.woody_nonwoody,
+        s.chm_valid,
+        band_map=L8_BAND_MAP,
+    )
+    assert actual.keys() == expected.keys()
+    for cls in expected:
+        np.testing.assert_array_equal(actual[cls], expected[cls])
+
+
+def _mixed_pools(
+    rng: np.random.Generator, n: int = 2000, noise: float = 0.002
+) -> tuple[dict[str, np.ndarray], dict[str, np.ndarray]]:
+    """Build pools with 5% near-pure pixels and 95% mixtures with shade."""
+    truth = {c: np.asarray(SPECTRA[c], dtype="float64") for c in ("GV", "NPV", "Soil")}
+    pools = {}
+    for c in truth:
+        others = [o for o in truth if o != c]
+        pure = rng.uniform(0.95, 1.0, n // 20)
+        main = np.concatenate([pure, rng.uniform(0.4, 0.95, n - len(pure))])
+        rest = 1 - main
+        w = rng.dirichlet([1, 1, 1], len(main)) * rest[:, None]  # other two + shade
+        x = (
+            main[:, None] * truth[c]
+            + w[:, :1] * truth[others[0]]
+            + w[:, 1:2] * truth[others[1]]
+        )
+        pools[c] = x + rng.normal(0, noise, x.shape)
+    return truth, pools
+
+
+def test_vertex_recovers_extremes_median_does_not(rng: np.random.Generator) -> None:
+    truth, pools = _mixed_pools(rng)
+    med, it0, _ = sma.vertex_spectra(pools, {}, 1.0, 10)
+    vert, iters, converged = sma.vertex_spectra(pools, {}, 0.01, 10)
+    assert it0 == 0 and converged and 1 <= iters < sma.VERTEX_MAX_ITER
+    for c in truth:
+        err_med = np.abs(med[c] - truth[c]).max()
+        err_vert = np.abs(vert[c] - truth[c]).max()
+        assert err_vert < 0.01 < err_med  # median biased toward the interior
+
+    # The vertex simplex holds the pools: the sum-to-one fractions stay in range.
+    def in_range(spec: dict[str, np.ndarray]) -> float:
+        e = np.column_stack([spec["GV"], spec["NPV"], spec["Soil"], np.zeros(6)])
+        f = sma.sto_fractions(np.concatenate(list(pools.values())), e)
+        return float(np.mean(((f >= -0.005) & (f <= 1.005)).all(axis=1)))
+
+    # (noise on the near-pure pixels leaves a few just outside the true simplex)
+    assert in_range(vert) > 0.9 and in_range(vert) > in_range(med) + 0.2
+
+
+def test_vertex_keeps_fixed_classes(rng: np.random.Generator) -> None:
+    truth, pools = _mixed_pools(rng)
+    fixed = {"Soil": truth["Soil"]}
+    vert, _, _ = sma.vertex_spectra(
+        {c: pools[c] for c in ("GV", "NPV")}, fixed, 0.01, 10
+    )
+    assert set(vert) == {"GV", "NPV"}
+    for c in vert:
+        assert np.abs(vert[c] - truth[c]).max() < 0.01

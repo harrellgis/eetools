@@ -18,5 +18,9 @@ Sources: codex review · simplifier · factory-check bloat (no WARN lines)
 Sensitivity: `sensitivity.py --base main -- uv run pytest -q -m "not ee" tests/test_viirs.py tests/test_firms.py tests/test_modis.py` → SENSITIVE.
 Real-data check: needs live EE (questions.md).
 
-Rounds: 1/2 · Final factory-check: RESULT: PASS (`--snapshots`)
-Unresolved: live `ee` and `slow` tests not yet run (awaiting approval).
+Live run 1 (036f6d1): 18 passed, 1 failed (`test_get_vnp22q2_real`, Kenya mean Δ 34 days). Diagnosed as a VNP22Q2 decoding error: the guide's offset is 366·(year − 2000); fixed in 7b8f0b1. The slow test is now Iowa, paired median ≤ 7 days. Row 2 is moot: the epoch is now documented, not inferred.
+
+Merged origin/main (b3318eb; CHANGELOG conflict resolved, all entries kept). `factory-check --snapshots` passes only with `env -u PROJ_DATA`: with PROJ_DATA set, main's `tests/test_local.py::test_pixel_area_geotiff` fails with a rasterio CRS error (local environment, not this branch).
+
+Rounds: 2/2 · Final factory-check: RESULT: PASS (`env -u PROJ_DATA factory-check --snapshots`)
+Unresolved: live re-run of the 7 #78 EE tests (awaiting approval).

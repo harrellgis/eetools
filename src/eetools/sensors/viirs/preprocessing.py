@@ -164,9 +164,8 @@ def get_vnp22q2(
 ) -> ee.ImageCollection:
     """Load annual VIIRS VNP22Q2 phenology at 500 m with MCD12Q2 band names.
 
-    Cycles are calendar-year data cycles, not MCD12Q2's peak-year cycles, so numbering can differ
-    in bimodal regions. NumCycles counts data cycles with a valid MidGreenup (capped at 2).
-    Curvature-based dates differ from MCD12Q2's amplitude thresholds by days.
+    Cycles are calendar-year data cycles (not MCD12Q2's peak-year cycles); NumCycles counts
+    those with a valid MidGreenup, capped at 2. Dates differ from MCD12Q2 by days.
 
     Args:
         aoi: Region used for bounds filtering and year-range validation.

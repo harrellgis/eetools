@@ -7,7 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- VIIRS continuity for MODIS fire and phenology (#78): `get_viirs_burned_area_collection` (VNP64A1) with the MCD64A1 `burned` band; `get_vnp22q2` (VNP22Q2) under MCD12Q2 band names and day-of-year units, with `NumCycles` derived from valid mid-greenup dates (capped at 2); `get_firms` / `firms_counts` `source="noaa20"` for NOAA-20 VIIRS 375 m active fire (confidence 0-2, default 1 keeps nominal and high). `add_modis_burned_band` gains a `burn_date_band` keyword.
+
 ### Changed
+- `get_firms` / `firms_counts` `min_confidence` defaults to `None` (the source default; 30 for MODIS, unchanged behaviour).
 - GEDI docs: the monthly images run 2019-04 to 2025-07, but 2025 is much sparser (~0.8 good L4A shots/km² vs ~3.4 in 2024 in a 0.5° Aberdares box, with several 2025 months holding no shots). `gedi_footprint_counts` notes that counts depend on region size and track coverage. Zero 2025 counts at small sites were sparse data, not a bug (#59).
 
 ## [0.29.0] - 2026-12-04

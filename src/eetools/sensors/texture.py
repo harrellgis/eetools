@@ -309,6 +309,7 @@ def calc_texture(
     glcm_metrics: Sequence[str] = DEFAULT_GLCM_METRICS,
     first_order: Sequence[str] = (),
     mask: ee.Image | None = None,
+    erode_mask_edges: bool = False,
     value_ranges: dict[str, ValueRange] | None = None,
     levels: int = TEXTURE_QUANT_LEVELS,
     pin_scale: bool = False,
@@ -327,7 +328,7 @@ def calc_texture(
         glcm_metrics: GLCM suffixes, default ('idm', 'ent'); pass an empty selection to skip GLCM.
         first_order: Statistics from ('mean', 'sd', 'ent1'); None requests no first-order bands.
         mask: Applied before texture (e.g. roads, built-up, water); fewer GLCM pairs bias values near mask edges.
-            Apply mask.focalMin(radius, "square", "pixels") to the result to remove those edge pixels.
+        erode_mask_edges: Mask texture within each window's radius of any input mask edge.
         value_ranges: Per-band (lo, hi) quantization overrides.
         levels: Gray level count, default 256.
         pin_scale: True reprojects only the output to crs at scale_m, preserving ground extent for display
@@ -335,7 +336,7 @@ def calc_texture(
         crs: Output CRS when pinning; None uses the first band's CRS. Specify for composites (default EPSG:4326).
 
     Returns:
-        Texture-only <band>_<metric>_r<radius> bands (GLCM then first-order per window) with input properties plus texture_window_m, texture_radius_px, texture_scale_m, texture_levels, texture_value_ranges and texture_pinned.
+        Texture-only <band>_<metric>_r<radius> bands (GLCM then first-order per window) with input properties plus texture_window_m, texture_radius_px, texture_scale_m, texture_levels, texture_value_ranges, texture_pinned and texture_mask_eroded.
 
     Raises:
         ValueError: If no metrics or stats are requested, windows share a radius, or any window, metric, stat, level or range is invalid.
@@ -359,19 +360,29 @@ def calc_texture(
     ranges = {b: _resolve_value_range(b, value_ranges) for b in quantized_bands}
 
     source = image.updateMask(mask) if mask is not None else image
+    valid = (
+        source.select(band_list).mask().reduce(ee.Reducer.min())
+        if erode_mask_edges
+        else None
+    )
 
     parts = []
     for r in radii:
+        window_parts = []
         if glcm_metrics:
-            parts.append(
+            window_parts.append(
                 calc_glcm_texture(source, band_list, r, glcm_metrics, ranges, levels)
             )
         if first_order:
-            parts.append(
+            window_parts.append(
                 calc_first_order_texture(
                     source, band_list, r, first_order, ranges, levels
                 )
             )
+        if valid is not None:
+            eroded = valid.focalMin(r, "square", "pixels")
+            window_parts = [part.updateMask(eroded) for part in window_parts]
+        parts.extend(window_parts)
     texture = ee.Image.cat(parts)
 
     if pin_scale:
@@ -387,6 +398,7 @@ def calc_texture(
             "texture_levels": levels,
             "texture_value_ranges": {b: list(v) for b, v in ranges.items()},
             "texture_pinned": pin_scale,
+            "texture_mask_eroded": erode_mask_edges,
         }
     )
 

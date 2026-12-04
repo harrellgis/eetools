@@ -6,9 +6,14 @@ synthetic images on a fixed 10 m UTM grid (constant, checkerboard, ramp, random)
 the GLCM identities and masking behaviour are checked against known answers.
 """
 
+from collections.abc import Callable
+from unittest.mock import MagicMock, call
+
+import ee
 import pytest
 
 from eetools.constants import TEXTURE_MAX_RADIUS
+from eetools.sensors import texture
 from eetools.sensors.texture import (
     glcm_radius,
     quantize_band,
@@ -99,6 +104,51 @@ def test_calc_texture_validation_before_ee():
         calc_texture(None, "EVI", [50, 55], 10)
     with pytest.raises(ValueError, match="No default quantization range"):
         calc_texture(None, "B4", 50, 10)
+
+
+def test_calc_texture_erodes_each_window(monkeypatch: pytest.MonkeyPatch) -> None:
+    mock_ee = MagicMock()
+    image = MagicMock()
+    glcm = [MagicMock(), MagicMock()]
+    first_order = [MagicMock(), MagicMock()]
+    monkeypatch.setattr(texture, "ee", mock_ee)
+    monkeypatch.setattr(texture, "calc_glcm_texture", MagicMock(side_effect=glcm * 2))
+    monkeypatch.setattr(
+        texture, "calc_first_order_texture", MagicMock(side_effect=first_order * 2)
+    )
+    bands = image.select.return_value
+    valid = bands.mask.return_value.reduce.return_value
+    eroded_masks = [MagicMock(), MagicMock()]
+    valid.focalMin.side_effect = eroded_masks
+
+    texture.calc_texture(image, "EVI", [30, 50], 10, first_order=("mean",))
+    valid.focalMin.assert_not_called()
+    mock_ee.Image.cat.assert_called_once_with(
+        [glcm[0], first_order[0], glcm[1], first_order[1]]
+    )
+    output = mock_ee.Image.return_value
+    assert output.set.call_args.args[0]["texture_mask_eroded"] is False
+
+    texture.calc_texture(
+        image, "EVI", [30, 50], 10, first_order=("mean",), erode_mask_edges=True
+    )
+    image.select.assert_called_once_with(["EVI"])
+    bands.mask.return_value.reduce.assert_called_once_with(
+        mock_ee.Reducer.min.return_value
+    )
+    assert valid.focalMin.call_args_list == [
+        call(1, "square", "pixels"),
+        call(2, "square", "pixels"),
+    ]
+    masked_parts = []
+    for glcm_part, first_order_part, eroded in zip(
+        glcm, first_order, eroded_masks, strict=True
+    ):
+        for part in (glcm_part, first_order_part):
+            part.updateMask.assert_called_once_with(eroded)
+            masked_parts.append(part.updateMask.return_value)
+    mock_ee.Image.cat.assert_called_with(masked_parts)
+    assert output.set.call_args.args[0]["texture_mask_eroded"] is True
 
 
 # --------------------------------------------------------------------------- #
@@ -210,6 +260,26 @@ def test_masked_pixels_do_not_spread(ee_session, proj, grid_col, value_at):
     assert near_m is not None and near_m != pytest.approx(near_b)
     far_b = value_at(tex_base, "B_ent_r2", col=COL0 + 3)
     assert value_at(tex_masked, "B_ent_r2", col=COL0 + 3) == pytest.approx(far_b)
+
+
+@pytest.mark.ee
+def test_calc_texture_masks_edges(
+    ndvi_ramp: ee.Image,
+    grid_col: ee.Image,
+    value_at: Callable[[ee.Image, str, int], float | None],
+) -> None:
+    mask = grid_col.neq(COL0)
+    default = texture.calc_texture(ndvi_ramp, "NDVI", 50, 10, mask=mask)
+    eroded = texture.calc_texture(
+        ndvi_ramp, "NDVI", 50, 10, mask=mask, erode_mask_edges=True
+    )
+    band = "NDVI_ent_r2"
+    assert value_at(default, band, COL0 + 1) is not None
+    assert value_at(eroded, band, COL0 + 1) is None
+    assert value_at(eroded, band, COL0 + 2) is None
+    far = value_at(default, band, COL0 + 3)
+    assert far is not None
+    assert value_at(eroded, band, COL0 + 3) == pytest.approx(far)
 
 
 @pytest.mark.ee

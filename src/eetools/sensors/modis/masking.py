@@ -37,17 +37,17 @@ def mask_modis_vi_qa(
 # --------------------------------------------------------------------------- #
 
 
-def add_modis_burned_band(image: ee.Image) -> ee.Image:
-    """Append a 0/1 burned flag to a MCD64A1 image, masked to valid land observations.
-
-    GEE masks BurnDate over unburned land, so the flag unmasks it to 0 and then
-    restricts the result to pixels whose QA marks land with valid data (bits 0 and 1).
+def add_modis_burned_band(
+    image: ee.Image, *, burn_date_band: str = MODIS_BURN_DATE_BAND
+) -> ee.Image:
+    """Append a 0/1 burned flag masked to valid land observations.
 
     Args:
-        image: Raw MCD64A1 ee.Image containing the BurnDate and QA bands.
+        image: Burned-area image with MCD64A1-compatible QA bits.
+        burn_date_band: Burn-date band name, defaulting to MCD64A1's BurnDate.
 
     Returns:
-        ee.Image with an added 'burned' band (1 = burned this month, 0 = unburned, masked over water/insufficient data).
+        Image with a uint8 burned band (1 burned, 0 unburned, masked outside valid land).
     """
     valid = (
         image.select("QA")
@@ -55,7 +55,7 @@ def add_modis_burned_band(image: ee.Image) -> ee.Image:
         .eq(MODIS_BURNED_AREA_VALID_QA_BITS)
     )
     burned = (
-        image.select(MODIS_BURN_DATE_BAND)
+        image.select(burn_date_band)
         .unmask(0)
         .gt(0)
         .updateMask(valid)

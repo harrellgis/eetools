@@ -285,6 +285,20 @@ VIIRS_NTL_BANDS = [
 # classes.
 VIIRS_NTL_MAX_QUALITY_FLAG = 1
 
+#################### VIIRS VNP64A1 Burned Area ##########################
+# 500 m monthly, 2012-03 to 2026-09 (metadata check 2026-12-04).
+# Probe 2026-12-04: Burn_Date is masked over unburned land, and QA shares
+# MCD64A1 bits 0 (land) and 1 (valid), so MODIS_BURNED_AREA_VALID_QA_BITS applies.
+VIIRS_BURNED_AREA_COLLECTION = "NASA/VIIRS/002/VNP64A1"
+VIIRS_BURN_DATE_BAND = "Burn_Date"
+VIIRS_BURNED_AREA_BANDS = [
+    VIIRS_BURN_DATE_BAND,
+    "Burn_Date_Uncertainty",
+    "QA",
+    "First_Day",
+    "Last_Day",
+]
+
 #################### ESA WorldCover ##########################
 ESA_BAND = "Map"
 # WorldCover v200 class codes -> clean lowercase names, for area-by-class summaries.

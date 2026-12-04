@@ -1,10 +1,14 @@
 import ee
 
 from eetools.constants import (
+    VIIRS_BURN_DATE_BAND,
+    VIIRS_BURNED_AREA_BANDS,
+    VIIRS_BURNED_AREA_COLLECTION,
     VIIRS_NTL_BANDS,
     VIIRS_NTL_COLLECTION,
     VIIRS_NTL_MAX_QUALITY_FLAG,
 )
+from eetools.sensors.modis.masking import add_modis_burned_band
 from eetools.sensors.viirs.masking import mask_viirs_ntl_qa
 from eetools.utils import validate_collection_date_range
 
@@ -70,3 +74,40 @@ def get_viirs_ntl_collection(
         col = col.map(lambda img: mask_viirs_ntl_qa(img, max_quality_flag, mask_snow))
 
     return col
+
+
+def get_viirs_burned_area_collection(
+    aoi: ee.Geometry, start_date: str | ee.Date, end_date: str | ee.Date
+) -> ee.ImageCollection:
+    """Build a monthly VIIRS VNP64A1 burned-area collection at 500 m.
+
+    The burned band matches MODIS MCD64A1 so callers can switch products per year.
+
+    Args:
+        aoi: Area of interest.
+        start_date: Inclusive start date as an ISO date string or ee.Date.
+        end_date: Exclusive end date as an ISO date string or ee.Date.
+
+    Returns:
+        Monthly images with a uint8 burned band (1 burned, 0 unburned, masked outside valid land).
+
+    Raises:
+        ValueError: If the date range falls outside available VNP64A1 imagery.
+    """
+    start, end = ee.Date(start_date), ee.Date(end_date)
+    validate_collection_date_range(
+        collection_id=VIIRS_BURNED_AREA_COLLECTION,
+        aoi=aoi,
+        start_date=start,
+        end_date=end,
+        sensor_label="VIIRS VNP64A1 burned area",
+    )
+    return (
+        ee.ImageCollection(VIIRS_BURNED_AREA_COLLECTION)
+        .filterDate(start, end)
+        .filterBounds(aoi)
+        .select(VIIRS_BURNED_AREA_BANDS)
+        .map(
+            lambda img: add_modis_burned_band(img, burn_date_band=VIIRS_BURN_DATE_BAND)
+        )
+    )

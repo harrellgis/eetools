@@ -422,8 +422,6 @@ CANOPY_HEIGHT_SOURCE_BAND = "b1"
 # Zero denotes below 3 m, non-forest or water. There is no no-data code.
 GLAD_FOREST_HEIGHT_2000 = "projects/glad/GLCLU2020/Forest_height_2000"
 GLAD_FOREST_HEIGHT_2020 = "projects/glad/GLCLU2020/Forest_height_2020"
-GLAD_FOREST_HEIGHT_BANDS = ("canopy_height_2000", "canopy_height_2020")
-GLAD_FOREST_HEIGHT_CHANGE_BAND = "canopy_height_change"
 # ECHOSAT annual canopy height 2018-2024, 10 m (AI4Forest; arXiv 2602.21421; data
 # CC BY 4.0 per the repo README, read 2026-11-14). 643 tiles on an aggregated
 # Sentinel-2 MGRS grid (ECHOSAT_T<zone><band>, e.g. T37M), native UTM. 7 int16 bands

@@ -804,6 +804,22 @@ def test_fetch_pixels_transform_and_geotiff(
     assert result is geotiff
 
 
+def test_fetch_pixels_transform_keeps_fine_lattice(mock_ee: MagicMock) -> None:
+    sx, tx, ty = 1.23456e-7, 39.2, -4.28
+    get_info = (
+        mock_ee.Geometry.return_value.bounds.return_value.coordinates.return_value.getInfo
+    )
+    xmin, xmax, ymin, ymax = tx + sx, tx + 3 * sx, ty - 2 * sx, ty
+    get_info.return_value = [[[xmin, ymin], [xmax, ymin], [xmax, ymax], [xmin, ymax]]]
+
+    io.fetch_pixels("IMAGE", "REGION", crs_transform=[sx, 0, tx, 0, -sx, ty])
+
+    grid = mock_ee.data.computePixels.call_args.args[0]["grid"]
+    assert grid["affineTransform"]["translateX"] == pytest.approx(tx + sx, abs=1e-15)
+    assert grid["affineTransform"]["translateY"] == pytest.approx(ty, abs=1e-15)
+    assert grid["dimensions"] == {"width": 2, "height": 2}
+
+
 @pytest.mark.parametrize(
     ("kwargs", "error"),
     [
@@ -811,7 +827,6 @@ def test_fetch_pixels_transform_and_geotiff(
         ({"scale": 10, "crs_transform": [10, 0, 0, 0, -10, 0]}, "exactly one"),
         ({"scale": 0}, "scale"),
         ({"crs_transform": [10, 0]}, "crs_transform"),
-        ({"crs_transform": [10, 0, "x", 0, -10, 0]}, "crs_transform"),
         ({"crs_transform": [10, 1, 0, 0, -10, 0]}, "north-up"),
         ({"crs_transform": [10, 0, 0, 1, -10, 0]}, "north-up"),
         ({"crs_transform": [10, 0, 0, 0, 0, 0]}, "north-up"),

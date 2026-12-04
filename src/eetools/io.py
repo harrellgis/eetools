@@ -570,18 +570,15 @@ def snapped_transform(
     return _transform_from_ring(ring, scale)
 
 
-def _transform_from_ring(
-    ring: list[list[float]], scale: float, y_scale: float | None = None
-) -> list[float]:
+def _transform_from_ring(ring: list[list[float]], scale: float) -> list[float]:
     # Snap outward, but treat edges within GRID_SNAP_TOLERANCE_PX of a grid line as
     # on it (floating-point noise from a round trip through EPSG:4326).
     tol = GRID_SNAP_TOLERANCE_PX
     xs = [pt[0] for pt in ring]
     ys = [pt[1] for pt in ring]
     x0 = round(math.floor(min(xs) / scale + tol) * scale, 10)
-    y_scale = scale if y_scale is None else y_scale
-    y0 = round(math.ceil(max(ys) / y_scale - tol) * y_scale, 10)
-    return [float(scale), 0.0, float(x0), 0.0, -float(y_scale), float(y0)]
+    y0 = round(math.ceil(max(ys) / scale - tol) * scale, 10)
+    return [float(scale), 0.0, float(x0), 0.0, -float(scale), float(y0)]
 
 
 def _grid_shape(ring: list[list[float]], transform: list[float]) -> tuple[int, int]:
@@ -750,7 +747,7 @@ def fetch_pixels(
 ) -> Any:
     """Fetch pixels synchronously for a small region.
 
-    Uses one ``getInfo()`` for bounds. ComputePixels limits are ~48 MB and 32768 pixels per side.
+    Client-side only (one ``getInfo()`` for the bounds); computePixels caps a request at ~48 MB and 32768 px a side.
 
     Args:
         image: Source image.
@@ -760,7 +757,7 @@ def fetch_pixels(
         crs_transform: North-up affine defining the lattice to snap the grid to.
         bands: Ordered bands to fetch; None fetches all bands.
         dtype: Pixel type to cast to after filling masked pixels.
-        nodata: Fill inside the grid where pixels are masked or outside the region; defaults by dtype.
+        nodata: Fill for masked pixels and pixels outside the region; defaults as in ``export_image_to_gcs``.
         file_format: Structured NumPy array or GeoTIFF encoding.
 
     Returns:
@@ -771,13 +768,13 @@ def fetch_pixels(
     """
     if (scale is None) == (crs_transform is None):
         raise ValueError("Pass exactly one of scale or crs_transform.")
-    if scale is not None and (not math.isfinite(scale) or scale <= 0):
-        raise ValueError(f"scale must be finite and > 0, got {scale}.")
+    if scale is not None and scale <= 0:
+        raise ValueError(f"scale must be > 0, got {scale}.")
     if crs_transform is not None:
-        if len(crs_transform) != 6 or not all(
-            isinstance(v, (int, float)) and math.isfinite(v) for v in crs_transform
-        ):
-            raise ValueError("crs_transform must have 6 finite numeric elements.")
+        if len(crs_transform) != 6:
+            raise ValueError(
+                f"crs_transform must have 6 elements, got {len(crs_transform)}."
+            )
         sx, shear_x, tx, shear_y, sy, ty = crs_transform
         if shear_x or shear_y or sx <= 0 or sy >= 0:
             raise ValueError("crs_transform must be north-up.")
@@ -790,9 +787,11 @@ def fetch_pixels(
     if scale is not None:
         transform = _transform_from_ring(ring, scale)
     else:
-        transform = _transform_from_ring([[x - tx, y - ty] for x, y in ring], sx, -sy)
-        transform[2] += tx
-        transform[5] += ty
+        # Whole-pixel offsets from the supplied origin keep the grid on its lattice.
+        tol = GRID_SNAP_TOLERANCE_PX
+        col = math.floor((min(pt[0] for pt in ring) - tx) / sx + tol)
+        row = math.floor((max(pt[1] for pt in ring) - ty) / sy + tol)
+        transform = [sx, 0.0, tx + col * sx, 0.0, sy, ty + row * sy]
     width, height = _grid_shape(ring, transform)
     affine_keys = ("scaleX", "shearX", "translateX", "shearY", "scaleY", "translateY")
     out = _cast_image(

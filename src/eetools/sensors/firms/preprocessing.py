@@ -57,6 +57,9 @@ def get_firms(
 ) -> ee.ImageCollection:
     """Build a daily FIRMS active-fire collection with a ``fire`` flag.
 
+    ``fire`` is masked where nothing was detected, so sum it over time (after ``unmask(0)``
+    if a full grid is needed) to get fire pixel-days.
+
     Args:
         aoi: Area of interest.
         start_date: Start date (inclusive).
@@ -114,13 +117,14 @@ def firms_counts(
 ) -> ee.FeatureCollection:
     """Count active-fire pixel-days per region and calendar year.
 
-    NOAA-20 counts at 375 m are not comparable with MODIS counts at 1 km.
+    An unweighted regional sum counts each detection whose pixel centre lies inside the
+    region. NOAA-20 counts at 375 m are not comparable with MODIS counts at 1 km.
 
     Args:
-        regions: Polygons to count over, using pixels whose centres fall inside.
+        regions: Polygons to count over; buffer small regions that may hold no pixel centre.
         start_year: First year (inclusive).
         end_year: Last year (inclusive).
-        scale: Reduction scale in metres (native: 1000 for MODIS, 375 for NOAA-20).
+        scale: Reduction scale in metres (native: ``FIRMS_NATIVE_SCALE_M`` or ``FIRMS_NOAA20_NATIVE_SCALE_M``).
         id_property: Region property written as ``region_id``.
         min_confidence: Minimum confidence in source units; None uses the source default.
         source: MODIS or NOAA-20 VIIRS.

@@ -21,4 +21,4 @@ Spec: `spec.md` · Budget: ~4 lines added under `src/` (tests and docs not count
 - Before/after: one scratch script, run from main checkout and from this worktree, rows diffed.
 
 ## Risks / open points
-- None open. `bounds()` is in EPSG:4326; a buffer of `scale` metres is at least one pixel at any reduction CRS.
+- Distorted reduction CRSs: a pixel can exceed `scale` on the ground; buffer widened to `2 * scale` after review.

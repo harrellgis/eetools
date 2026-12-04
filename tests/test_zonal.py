@@ -450,7 +450,7 @@ def test_scene_site_rows_reduces_only_regions_near_scene() -> None:
         (per_image,) = collection.map.call_args.args
         per_image(image)
 
-    bounds.buffer.assert_called_once_with(scale)
+    bounds.buffer.assert_called_once_with(2 * scale)
     regions.filterBounds.assert_called_once_with(bounds.buffer.return_value)
     assert stacked.reduceRegions.call_args.kwargs["collection"] is (
         regions.filterBounds.return_value

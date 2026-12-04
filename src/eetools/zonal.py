@@ -601,7 +601,10 @@ def scene_site_rows(
             .unmask(0, False)
             .rename(_FOOTPRINT_BAND)
         )
-        nearby_regions = regions.filterBounds(image.geometry().bounds().buffer(scale))
+        # 2 pixels: a reduction pixel can exceed `scale` on the ground in a distorted crs.
+        nearby_regions = regions.filterBounds(
+            image.geometry().bounds().buffer(2 * scale)
+        )
         reduced = (
             selected.addBands(valid)
             .addBands(footprint)

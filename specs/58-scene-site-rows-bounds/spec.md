@@ -17,7 +17,7 @@ with the output table unchanged.
 
 ## Behaviour
 - Per scene: `regions.filterBounds(<scene filter geometry>)` replaces `regions` in `reduceRegions`.
-- Scene filter geometry = `image.geometry().bounds().buffer(scale)`:
+- Scene filter geometry = `image.geometry().bounds().buffer(2 * scale)`:
   a cheap rectangle that contains every region with any pixel touching the footprint, so no
   row the old code kept (even a sub-pixel `footprint_frac`) can be dropped.
 - The `footprint_frac > 0` filter stays, so pairs inside the rectangle but outside the footprint
@@ -36,5 +36,6 @@ with the output table unchanged.
 ## Decisions from the interview
 - Output identity → binding (issue comment 2026-12-04): every column identical, verified live.
 - Footprint band → unchanged (clip kept) to guarantee identical `footprint_frac`.
-- Filter geometry → `image.geometry().bounds().buffer(scale)` (approved 2026-12-04).
+- Filter geometry → `image.geometry().bounds().buffer(scale)` (approved 2026-12-04), widened to
+  `buffer(2 * scale)` after the Codex review (user, 2026-12-04: distorted CRSs).
 - Live checks → synthetic tier + main-vs-branch comparison after the build (approved; orchestrator runs them).

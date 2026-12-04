@@ -1,4 +1,6 @@
-"""FIRMS MODIS active-fire detections (daily, 1 km) and per-region annual counts."""
+"""FIRMS active-fire detections and per-region annual counts."""
+
+from typing import Literal
 
 import ee
 
@@ -8,6 +10,10 @@ from eetools.constants import (
     FIRMS_CONFIDENCE_BAND,
     FIRMS_DEFAULT_MIN_CONFIDENCE,
     FIRMS_FIRE_BAND,
+    FIRMS_NOAA20_BANDS,
+    FIRMS_NOAA20_COLLECTION,
+    FIRMS_NOAA20_DEFAULT_MIN_CONFIDENCE,
+    FIRMS_NOAA20_DETECTION_BAND,
     REGION_BOUNDS_MAX_ERROR_M,
 )
 from eetools.utils import validate_collection_date_range, validate_year_order
@@ -15,16 +21,20 @@ from eetools.zonal import annual_region_table
 
 
 def add_fire_band(
-    image: ee.Image, min_confidence: float = FIRMS_DEFAULT_MIN_CONFIDENCE
+    image: ee.Image,
+    min_confidence: float = FIRMS_DEFAULT_MIN_CONFIDENCE,
+    *,
+    mask_band: str | None = None,
 ) -> ee.Image:
     """Add a 0/1 ``fire`` band: 1 where a detection has confidence >= min_confidence.
 
     Args:
         image: FIRMS ee.Image with the ``confidence`` band.
-        min_confidence: Minimum detection confidence in % (default 30, dropping MODIS "low" confidence).
+        min_confidence: Minimum confidence in source units (default 30% for MODIS).
+        mask_band: Optional band whose mask identifies detections.
 
     Returns:
-        ee.Image with the FIRMS bands plus ``fire`` (1 = detection kept, 0 = below the threshold, masked where FIRMS has no detection), properties preserved.
+        Image with the original bands and properties plus the uint8 ``fire`` flag.
     """
     image = ee.Image(image)
     fire = (
@@ -33,6 +43,8 @@ def add_fire_band(
         .rename(FIRMS_FIRE_BAND)
         .toUint8()
     )
+    if mask_band is not None:
+        fire = fire.updateMask(image.select(mask_band).mask())
     return ee.Image(image.addBands(fire).copyProperties(image, image.propertyNames()))
 
 
@@ -40,41 +52,53 @@ def get_firms(
     aoi: ee.Geometry,
     start_date: str | ee.Date,
     end_date: str | ee.Date,
-    min_confidence: float = FIRMS_DEFAULT_MIN_CONFIDENCE,
+    min_confidence: float | None = None,
+    source: Literal["modis", "noaa20"] = "modis",
 ) -> ee.ImageCollection:
-    """Build a FIRMS active-fire collection (one image per day, 1 km) with a ``fire`` flag.
-
-    FIRMS images are masked wherever nothing was detected, so sum ``fire`` over time
-    (after ``unmask(0)`` if a full grid is needed) to get fire pixel-days.
+    """Build a daily FIRMS active-fire collection with a ``fire`` flag.
 
     Args:
-        aoi: Area of interest as ee.Geometry.
-        start_date: Start date (inclusive) as a string or ee.Date.
-        end_date: End date (exclusive) as a string or ee.Date.
-        min_confidence: Minimum detection confidence in % for ``fire`` = 1 (default 30). Must be in [0, 100].
+        aoi: Area of interest.
+        start_date: Start date (inclusive).
+        end_date: End date (exclusive).
+        min_confidence: MODIS confidence in [0, 100] or NOAA-20 in [0, 2]; None uses 30 or 1, respectively.
+        source: MODIS at 1 km or NOAA-20 VIIRS at 375 m.
 
     Returns:
-        ee.ImageCollection of daily images with bands ``T21`` (K), ``confidence`` (%) and ``fire`` (0/1).
+        Daily images with brightness temperature, confidence and a masked 0/1 ``fire`` band.
 
     Raises:
-        ValueError: If min_confidence is outside [0, 100] or the dates fall outside the FIRMS record.
+        ValueError: If the source is unknown, confidence is out of range, or dates fall outside the record.
     """
-    if not 0 <= min_confidence <= 100:
-        raise ValueError(f"min_confidence must be in [0, 100], got {min_confidence}.")
+    mask_band = None
+    if source == "modis":
+        collection_id, bands = FIRMS_COLLECTION, FIRMS_BANDS
+        default_confidence, max_confidence = FIRMS_DEFAULT_MIN_CONFIDENCE, 100
+    elif source == "noaa20":
+        collection_id, bands = FIRMS_NOAA20_COLLECTION, FIRMS_NOAA20_BANDS
+        default_confidence, max_confidence = FIRMS_NOAA20_DEFAULT_MIN_CONFIDENCE, 2
+        mask_band = FIRMS_NOAA20_DETECTION_BAND
+    else:
+        raise ValueError(f"Unknown FIRMS source: {source!r}.")
+    threshold = default_confidence if min_confidence is None else min_confidence
+    if not 0 <= threshold <= max_confidence:
+        raise ValueError(
+            f"min_confidence must be in [0, {max_confidence}], got {threshold}."
+        )
     start, end = ee.Date(start_date), ee.Date(end_date)
     validate_collection_date_range(
-        collection_id=FIRMS_COLLECTION,
+        collection_id=collection_id,
         aoi=aoi,
         start_date=start,
         end_date=end,
         sensor_label="FIRMS active fire",
     )
     return (
-        ee.ImageCollection(FIRMS_COLLECTION)
+        ee.ImageCollection(collection_id)
         .filterDate(start, end)
         .filterBounds(aoi)
-        .select(FIRMS_BANDS)
-        .map(lambda image: add_fire_band(image, min_confidence))
+        .select(bands)
+        .map(lambda image: add_fire_band(image, threshold, mask_band=mask_band))
     )
 
 
@@ -85,27 +109,27 @@ def firms_counts(
     *,
     scale: float,
     id_property: str = "site_id",
-    min_confidence: float = FIRMS_DEFAULT_MIN_CONFIDENCE,
+    min_confidence: float | None = None,
+    source: Literal["modis", "noaa20"] = "modis",
 ) -> ee.FeatureCollection:
     """Count active-fire pixel-days per region and calendar year.
 
-    Sum daily ``fire`` flags per pixel each year, then use an unweighted regional sum to count each detection
-    whose pixel centre lies inside the region (a weighted sum would count fractions of edge pixels).
+    NOAA-20 counts at 375 m are not comparable with MODIS counts at 1 km.
 
     Args:
-        regions: Polygons to count over; use buffered windows if small regions (a few km)
-            may contain no pixel centre at the native 1 km scale.
+        regions: Polygons to count over, using pixels whose centres fall inside.
         start_year: First year (inclusive).
         end_year: Last year (inclusive).
-        scale: Reduction scale in metres (required; FIRMS native is ``FIRMS_NATIVE_SCALE_M`` = 1000).
+        scale: Reduction scale in metres (native: 1000 for MODIS, 375 for NOAA-20).
         id_property: Region property written as ``region_id``.
-        min_confidence: Minimum detection confidence in % (default 30).
+        min_confidence: Minimum confidence in source units; None uses the source default.
+        source: MODIS or NOAA-20 VIIRS.
 
     Returns:
-        ee.FeatureCollection of geometry-free rows with ``region_id``, ``year`` and ``fire_count`` (fire pixel-days; 0 when none), one per region x year, exportable with ``io.export_csv_table``.
+        Geometry-free rows with ``region_id``, ``year`` and ``fire_count`` (zero when none).
 
     Raises:
-        ValueError: If end_year < start_year, scale is not positive, min_confidence is outside [0, 100], or the years fall outside the FIRMS record.
+        ValueError: If years are reversed or outside the record, scale is nonpositive, or source or confidence is invalid.
     """
     validate_year_order(start_year, end_year)
     if scale <= 0:
@@ -116,6 +140,7 @@ def firms_counts(
         f"{start_year}-01-01",
         f"{end_year + 1}-01-01",
         min_confidence,
+        source=source,
     ).select(FIRMS_FIRE_BAND)
 
     def image_for_year(year: int) -> ee.Image:

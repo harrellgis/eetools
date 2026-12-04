@@ -1369,6 +1369,16 @@ FIRMS_NATIVE_SCALE_M = 1000
 FIRMS_DEFAULT_MIN_CONFIDENCE = 30
 FIRMS_COUNT_COLUMNS: tuple[str, ...] = ("region_id", "year", "fire_count")
 
+# NOAA-20 VIIRS: 375 m daily, 2023-10-08 to present, near-real-time (catalog: not
+# science quality). Confidence: 0 low, 1 nominal, 2 high. Probe 2026-12-04:
+# non-detections have unmasked confidence 0, so use the Bright_ti4 mask to
+# identify detections. SNPP is not offered because delivery ended 2026-11-01.
+FIRMS_NOAA20_COLLECTION = "NASA/LANCE/NOAA20_VIIRS/C2"
+FIRMS_NOAA20_BANDS: list[str] = ["Bright_ti4", "confidence"]
+FIRMS_NOAA20_DETECTION_BAND = "Bright_ti4"
+FIRMS_NOAA20_NATIVE_SCALE_M = 375
+FIRMS_NOAA20_DEFAULT_MIN_CONFIDENCE = 1
+
 #################### MODIS MCD12Q2 land-surface phenology (E9) #######################
 # 500 m, one image per product year (catalog checked 2026-11-13: 2001-2024), up to two
 # vegetation cycles per year. Date bands are stored as days since 1970-01-01;

@@ -1,7 +1,8 @@
-"""Pure tests for the Sentinel-2 cloud-mask method option (no EE session)."""
+"""Test Sentinel-2 cloud-mask methods and buffering."""
 
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
+import ee
 import pytest
 
 from eetools.constants import (
@@ -14,6 +15,10 @@ from eetools.constants import (
     S2_DEFAULT_CLOUD_MASK,
 )
 from eetools.sensors.sentinel import masking, preprocessing
+
+# --------------------------------------------------------------------------- #
+# Cloud-mask methods                                                          #
+# --------------------------------------------------------------------------- #
 
 
 def test_default_is_cloud_score_plus():
@@ -93,3 +98,104 @@ def test_get_s2_sr_collection_passes_s2cloudless():
             "AOI", "S", "E", apply_water_masking=False, cloud_mask="s2cloudless"
         )
     assert build.call_args.kwargs["cloud_mask"] == "s2cloudless"
+
+
+# --------------------------------------------------------------------------- #
+# Cloud-mask buffers                                                          #
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize(
+    "cloud_mask, join_name",
+    [
+        ("cloud_score_plus", "get_s2_sr_cs_col"),
+        ("s2cloudless", "get_s2_sr_cld_col"),
+    ],
+)
+@pytest.mark.parametrize("buffer_m", [0, 100])
+def test_build_buffers_cloud_mask(
+    cloud_mask: str, join_name: str, buffer_m: float
+) -> None:
+    with (
+        patch.object(masking, join_name) as join,
+        patch.object(masking, "ee") as mock_ee,
+    ):
+        collection = join.return_value
+        collection.map.return_value = collection
+        masking.build_cloudfree_s2sr_col(
+            "AOI", "S", "E", cloud_mask=cloud_mask, cloud_buffer_m=buffer_m
+        )
+        callbacks = [call.args[0] for call in collection.map.call_args_list]
+        assert callbacks[-1] is masking.apply_cld_shdw_mask
+        if buffer_m == 0:
+            assert len(callbacks) == 2
+        else:
+            assert len(callbacks) == 3
+            image = Mock()
+            assert callbacks[1](image) is mock_ee.Image.return_value
+            image.select.assert_called_once_with("cloudmask")
+            image.select.return_value.focalMax.assert_called_once_with(
+                buffer_m, units="meters"
+            )
+            image.addBands.assert_called_once_with(
+                image.select.return_value.focalMax.return_value, overwrite=True
+            )
+            mock_ee.Image.assert_called_once_with(image.addBands.return_value)
+
+
+@pytest.mark.parametrize("cloud_mask", S2_CLOUD_MASK_METHODS)
+def test_build_rejects_negative_buffer_before_graph(cloud_mask: str) -> None:
+    with (
+        patch.object(masking, "get_s2_sr_cs_col") as cs,
+        patch.object(masking, "get_s2_sr_cld_col") as cld,
+        pytest.raises(ValueError, match="cloud_buffer_m"),
+    ):
+        masking.build_cloudfree_s2sr_col(
+            "AOI", "S", "E", cloud_mask=cloud_mask, cloud_buffer_m=-1
+        )
+    cs.assert_not_called()
+    cld.assert_not_called()
+
+
+@pytest.mark.parametrize("cloud_mask", S2_CLOUD_MASK_METHODS)
+def test_get_s2_sr_collection_rejects_negative_buffer_before_date_check(
+    cloud_mask: str,
+) -> None:
+    with (
+        patch.object(preprocessing, "validate_s2_sr_date_range") as dates,
+        pytest.raises(ValueError, match="cloud_buffer_m"),
+    ):
+        preprocessing.get_s2_sr_collection(
+            "AOI", "S", "E", cloud_mask=cloud_mask, cloud_buffer_m=-1
+        )
+    dates.assert_not_called()
+
+
+def test_get_s2_sr_collection_forwards_cloud_buffer() -> None:
+    with (
+        patch.object(preprocessing, "validate_s2_sr_date_range"),
+        patch.object(preprocessing, "build_cloudfree_s2sr_col") as build,
+    ):
+        preprocessing.get_s2_sr_collection(
+            "AOI", "S", "E", apply_water_masking=False, cloud_buffer_m=100
+        )
+    assert build.call_args.kwargs["cloud_buffer_m"] == 100
+
+
+@pytest.mark.ee
+@pytest.mark.usefixtures("ee_session")
+def test_buffer_cloud_mask_dilates_across_meridian() -> None:
+    cloudmask = ee.Image.pixelLonLat().select("longitude").lt(36.8).rename("cloudmask")
+    buffered = masking.buffer_cloud_mask(cloudmask, 100)
+
+    for longitude, expected in [(36.80045, 1), (36.8027, 0)]:
+        value = (
+            buffered.reduceRegion(
+                reducer=ee.Reducer.first(),
+                geometry=ee.Geometry.Point([longitude, -3.4]),
+                scale=10,
+            )
+            .get("cloudmask")
+            .getInfo()
+        )
+        assert value == expected

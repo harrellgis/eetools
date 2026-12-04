@@ -72,29 +72,29 @@ def validate_s2_cloud_mask_args(
     cloud_mask: str,
     cs_band: str = CS_PLUS_BAND,
     cs_threshold: float = CS_PLUS_THRESH,
+    cloud_buffer_m: float = 0,
 ) -> None:
     """Check the Sentinel-2 cloud-mask options before any graph is built.
 
     Args:
-        cloud_mask: Pixel cloud-mask method, one of ``S2_CLOUD_MASK_METHODS``
-            ('cloud_score_plus' or 's2cloudless').
-        cs_band: Cloud Score+ band, one of ``CS_PLUS_BANDS`` ('cs' or 'cs_cdf').
-            Only checked when ``cloud_mask`` is 'cloud_score_plus'.
-        cs_threshold: Cloud Score+ clear threshold in [0, 1]. Only checked when
-            ``cloud_mask`` is 'cloud_score_plus'.
+        cloud_mask: Pixel cloud-mask method, 'cloud_score_plus' or 's2cloudless'.
+        cs_band: Cloud Score+ band ('cs' or 'cs_cdf'), ignored for s2cloudless.
+        cs_threshold: Cloud Score+ clear threshold in [0, 1], ignored for s2cloudless.
+        cloud_buffer_m: Nonnegative cloud-mask dilation radius in metres (default 0).
 
     Returns:
         None.
 
     Raises:
-        ValueError: If ``cloud_mask`` or ``cs_band`` is unknown, or ``cs_threshold``
-            is outside [0, 1].
+        ValueError: If the masking method, Cloud Score+ options or buffer is invalid.
     """
     if cloud_mask not in S2_CLOUD_MASK_METHODS:
         raise ValueError(
             f"Unknown cloud_mask '{cloud_mask}'. Expected one of "
             f"{list(S2_CLOUD_MASK_METHODS)}."
         )
+    if cloud_buffer_m < 0:
+        raise ValueError(f"cloud_buffer_m must be nonnegative, got {cloud_buffer_m}.")
     if cloud_mask != "cloud_score_plus":
         return
     if cs_band not in CS_PLUS_BANDS:
@@ -276,6 +276,20 @@ def add_cld_shdw_mask(image: ee.Image) -> ee.Image:
     return image.addBands(opened.rename("cloudmask"))
 
 
+def buffer_cloud_mask(image: ee.Image, buffer_m: float) -> ee.Image:
+    """Dilate the Sentinel-2 cloud mask.
+
+    Args:
+        image: Sentinel-2 image with a cloudmask band (1 = exclude).
+        buffer_m: Dilation radius in metres.
+
+    Returns:
+        The image with its cloudmask band replaced by the dilated mask.
+    """
+    buffered = image.select("cloudmask").focalMax(buffer_m, units="meters")
+    return ee.Image(image.addBands(buffered, overwrite=True))
+
+
 def build_cloudfree_s2sr_col(
     aoi: ee.Geometry,
     start_date: ee.Date,
@@ -284,6 +298,7 @@ def build_cloudfree_s2sr_col(
     cloud_mask: str = S2_DEFAULT_CLOUD_MASK,
     cs_band: str = CS_PLUS_BAND,
     cs_threshold: float = CS_PLUS_THRESH,
+    cloud_buffer_m: float = 0,
 ) -> ee.ImageCollection:
     """Build a Sentinel-2 SR collection with cloud and shadow masking fully applied.
 
@@ -295,22 +310,23 @@ def build_cloudfree_s2sr_col(
         cloud_mask: Pixel cloud-mask method: 'cloud_score_plus' (default, S2_DEFAULT_CLOUD_MASK) or 's2cloudless' (the pre-0.11.0 default; pass it to reproduce older composites).
         cs_band: Cloud Score+ band, 'cs_cdf' (default) or 'cs'. Ignored for s2cloudless.
         cs_threshold: Cloud Score+ clear threshold in [0, 1] (default CS_PLUS_THRESH, 0.60). Ignored for s2cloudless.
+        cloud_buffer_m: Metres of cloud-mask dilation (default 0, off), in addition to BUFFER_M for s2cloudless.
 
     Returns:
         ee.ImageCollection of cloud- and shadow-masked Sentinel-2 SR images.
 
     Raises:
-        ValueError: If ``cloud_mask``, ``cs_band`` or ``cs_threshold`` is invalid (see validate_s2_cloud_mask_args).
+        ValueError: If the masking method, Cloud Score+ options or buffer is invalid.
     """
-    validate_s2_cloud_mask_args(cloud_mask, cs_band, cs_threshold)
+    validate_s2_cloud_mask_args(cloud_mask, cs_band, cs_threshold, cloud_buffer_m)
     if cloud_mask == "s2cloudless":
-        return (
-            get_s2_sr_cld_col(aoi, start_date, end_date, cloud_filter=cloud_filter)
-            .map(add_cld_shdw_mask)
-            .map(apply_cld_shdw_mask)
-        )
-    return (
-        get_s2_sr_cs_col(aoi, start_date, end_date, cloud_filter=cloud_filter)
-        .map(lambda img: add_cs_plus_mask(img, band=cs_band, threshold=cs_threshold))
-        .map(apply_cld_shdw_mask)
-    )
+        collection = get_s2_sr_cld_col(
+            aoi, start_date, end_date, cloud_filter=cloud_filter
+        ).map(add_cld_shdw_mask)
+    else:
+        collection = get_s2_sr_cs_col(
+            aoi, start_date, end_date, cloud_filter=cloud_filter
+        ).map(lambda img: add_cs_plus_mask(img, band=cs_band, threshold=cs_threshold))
+    if cloud_buffer_m > 0:
+        collection = collection.map(lambda img: buffer_cloud_mask(img, cloud_buffer_m))
+    return collection.map(apply_cld_shdw_mask)

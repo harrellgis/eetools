@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `eetools.sma.endmember_sensitivity` compares unmixing QA, metric means and mean absolute differences across endmember sets (#191).
+
 ## [0.31.0] - 2026-12-04
 
 ### Added

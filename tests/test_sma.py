@@ -107,6 +107,51 @@ def test_qa_rms_stat_and_threshold() -> None:
     )
 
 
+def test_sensitivity_baseline_matches_qa_row() -> None:
+    pixels = np.stack([SPECTRA["GV"], SPECTRA["Shade"], 1.5 * SPECTRA["GV"]])
+    out = sma.unmix_pixels(pixels, TRUE_EM)
+    kwargs = {"rms_max": 1.0, "rms_stat": "median", "in_range_min": 0.5}
+    expected = {"set": "true", **sma.qa_row(pixels, TRUE_EM, out, **kwargs)}
+    for metric in sma.OUTPUT_METRICS[:-1]:
+        expected[f"mean_{metric}"] = pytest.approx(np.nanmean(out[metric]))
+        expected[f"mad_{metric}"] = 0.0
+    assert sma.endmember_sensitivity(pixels, {"true": TRUE_EM}, **kwargs) == [expected]
+
+
+def test_sensitivity_perturbed_set() -> None:
+    pixels = np.stack([0.5 * SPECTRA["GV"] + 0.5 * SPECTRA["Soil"], SPECTRA["GV"]])
+    dark_soil = TRUE_EM.copy()
+    dark_soil[:, sma.CLASSES.index("Soil")] *= 0.8
+    sets = {"true": TRUE_EM, "dark_soil": dark_soil}
+    true_row, dark_row = sma.endmember_sensitivity(pixels, sets)
+    assert [true_row["set"], dark_row["set"]] == list(sets)
+    soil = sma.unmix_pixels(pixels, TRUE_EM)["Soil"]
+    dark = sma.unmix_pixels(pixels, dark_soil)["Soil"]
+    assert dark_row["mad_Soil"] > 0
+    assert dark_row["mad_Soil"] == pytest.approx(np.mean(np.abs(dark - soil)))
+    true_row, dark_row = sma.endmember_sensitivity(pixels, sets, baseline="dark_soil")
+    assert [true_row["set"], dark_row["set"]] == list(sets)
+    assert true_row["mad_Soil"] == pytest.approx(np.mean(np.abs(dark - soil)))
+    assert all(dark_row[f"mad_{metric}"] == 0 for metric in sma.OUTPUT_METRICS[:-1])
+
+
+def test_sensitivity_raises() -> None:
+    pixels = SPECTRA["GV"][None, :]
+    with pytest.raises(ValueError, match="sets"):
+        sma.endmember_sensitivity(pixels, {})
+    with pytest.raises(ValueError, match="baseline"):
+        sma.endmember_sensitivity(pixels, {"true": TRUE_EM}, baseline="missing")
+
+
+@pytest.mark.filterwarnings("error")
+def test_sensitivity_empty_pixels() -> None:
+    (row,) = sma.endmember_sensitivity(np.empty((0, len(BANDS))), {"true": TRUE_EM})
+    assert row["n_px"] == 0 and row["qa_pass"] is False
+    for metric in sma.OUTPUT_METRICS[:-1]:
+        assert np.isnan(row[f"mean_{metric}"])
+        assert np.isnan(row[f"mad_{metric}"])
+
+
 def test_fcls_rejects_nonfinite_endmembers() -> None:
     endmembers = TRUE_EM.copy()
     endmembers[0, 0] = np.nan

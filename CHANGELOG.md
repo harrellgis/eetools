@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `palsar2_scansar_composite` accepts cross-year seasons such as `(12, 2)`, labelled by the end month's year with `system:time_start` at the window start (#180).
 - `io.fetch_pixels` synchronously fetches small Earth Engine regions on a snapped grid as a structured NumPy array or GeoTIFF bytes (#68).
 
+### Changed
+- `scene_site_rows` / `export_scene_site_table` reduce each scene only over regions within 2 pixels of its bounds, cutting EECU on multi-tile site sets; rows and values are unchanged (#58).
+
 ## [0.28.0] - 2026-12-04
 
 ### Added

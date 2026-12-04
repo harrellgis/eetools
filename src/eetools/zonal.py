@@ -601,11 +601,18 @@ def scene_site_rows(
             .unmask(0, False)
             .rename(_FOOTPRINT_BAND)
         )
+        # 2 pixels: a reduction pixel can exceed `scale` on the ground in a distorted crs.
+        nearby_regions = regions.filterBounds(
+            image.geometry().bounds().buffer(2 * scale)
+        )
         reduced = (
             selected.addBands(valid)
             .addBands(footprint)
             .reduceRegions(
-                collection=regions, reducer=ee.Reducer.mean(), scale=scale, crs=crs
+                collection=nearby_regions,
+                reducer=ee.Reducer.mean(),
+                scale=scale,
+                crs=crs,
             )
         )
         date = image.date().format("YYYY-MM-dd")

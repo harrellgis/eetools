@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `calc_texture(..., erode_mask_edges=True)` (keyword-only) masks GLCM and first-order texture within each window's radius of an input mask or footprint edge, where fewer pairs bias the values. Output records `texture_mask_eroded`; the default leaves output unchanged (#70).
+
 ## [0.26.0] - 2026-12-03
 
 ### Changed

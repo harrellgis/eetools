@@ -1415,6 +1415,34 @@ MODIS_MCD12Q2_SCALES: dict[str, float] = {
 # Date-band fill value in the MCD12Q2 user guide; masked defensively.
 MODIS_MCD12Q2_FILL = 32767
 
+#################### VIIRS VNP22Q2 land-surface phenology ############################
+# 500 m yearly, 2013–2025 (metadata checked 2026-12-04); no cycle-count band.
+# Probe 2026-12-04: 2022 dates span 8053–8432, consistent with days since
+# 2000-01-01. The catalog gives no epoch.
+VIIRS_PHENOLOGY_COLLECTION = "NASA/VIIRS/002/VNP22Q2"
+VIIRS_PHENOLOGY_EPOCH_YEAR = 2000
+VIIRS_PHENOLOGY_FILL = 32767
+VIIRS_PHENOLOGY_BAND_MAP: dict[str, str] = {
+    f"{modis_phase}_{cycle}": f"{viirs_phase}_{cycle}"
+    for cycle in (1, 2)
+    for modis_phase, viirs_phase in (
+        ("Greenup", "Onset_Greenness_Increase"),
+        ("MidGreenup", "Date_Mid_Greenup_Phase"),
+        ("Maturity", "Onset_Greenness_Maximum"),
+        ("MidGreendown", "Date_Mid_Senescence_Phase"),
+        ("Senescence", "Onset_Greenness_Decrease"),
+        ("Dormancy", "Onset_Greenness_Minimum"),
+    )
+}
+VIIRS_PHENOLOGY_CYCLE_BAND = "NumCycles"
+VIIRS_PHENOLOGY_MID_GREENUP_BANDS = [
+    VIIRS_PHENOLOGY_BAND_MAP[band] for band in ("MidGreenup_1", "MidGreenup_2")
+]
+VIIRS_PHENOLOGY_DEFAULT_BANDS = [
+    VIIRS_PHENOLOGY_CYCLE_BAND,
+    *(band for band in MODIS_MCD12Q2_DATE_BANDS if band in VIIRS_PHENOLOGY_BAND_MAP),
+]
+
 #################### ESA CCI Biomass v6 (E9) #########################################
 # Community catalog assets (checked 2026-11-13). Main collection: one image per year,
 # bands AGB and SD (Mg/ha, 100 m; ingested with no-data 0, so 0 is masked). Change

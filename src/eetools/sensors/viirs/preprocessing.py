@@ -1,3 +1,5 @@
+from collections.abc import Sequence
+
 import ee
 
 from eetools.constants import (
@@ -7,10 +9,46 @@ from eetools.constants import (
     VIIRS_NTL_BANDS,
     VIIRS_NTL_COLLECTION,
     VIIRS_NTL_MAX_QUALITY_FLAG,
+    VIIRS_PHENOLOGY_BAND_MAP,
+    VIIRS_PHENOLOGY_COLLECTION,
+    VIIRS_PHENOLOGY_CYCLE_BAND,
+    VIIRS_PHENOLOGY_DEFAULT_BANDS,
+    VIIRS_PHENOLOGY_EPOCH_YEAR,
+    VIIRS_PHENOLOGY_FILL,
+    VIIRS_PHENOLOGY_MID_GREENUP_BANDS,
 )
 from eetools.sensors.modis.masking import add_modis_burned_band
+from eetools.sensors.modis.preprocessing import days_since_epoch
 from eetools.sensors.viirs.masking import mask_viirs_ntl_qa
-from eetools.utils import validate_collection_date_range
+from eetools.utils import (
+    set_year,
+    validate_collection_date_range,
+    validate_collection_year_range,
+)
+
+
+def _vnp22q2_year(image: ee.Image, year: int, bands: list[str]) -> ee.Image:
+    """Convert the requested phenology bands for one product year."""
+    offset = days_since_epoch(year) - days_since_epoch(VIIRS_PHENOLOGY_EPOCH_YEAR) - 1
+    parts = []
+    for band in bands:
+        if band == VIIRS_PHENOLOGY_CYCLE_BAND:
+            source = (
+                image.select(VIIRS_PHENOLOGY_MID_GREENUP_BANDS)
+                .lt(VIIRS_PHENOLOGY_FILL)
+                .unmask(0)
+                .reduce(ee.Reducer.sum())
+                .toUint8()
+            )
+        else:
+            date = image.select(VIIRS_PHENOLOGY_BAND_MAP[band])
+            source = (
+                date.updateMask(date.lt(VIIRS_PHENOLOGY_FILL))
+                .subtract(offset)
+                .toInt16()
+            )
+        parts.append(source)
+    return set_year(ee.Image.cat(parts).rename(bands), year)
 
 
 def validate_viirs_ntl_date_range(
@@ -111,3 +149,45 @@ def get_viirs_burned_area_collection(
             lambda img: add_modis_burned_band(img, burn_date_band=VIIRS_BURN_DATE_BAND)
         )
     )
+
+
+def get_vnp22q2(
+    aoi: ee.Geometry,
+    start_year: int,
+    end_year: int,
+    bands: Sequence[str] | None = None,
+) -> ee.ImageCollection:
+    """Load annual VIIRS VNP22Q2 phenology at 500 m with MCD12Q2 band names.
+
+    NumCycles counts valid MidGreenup dates and is capped at 2. MCD12Q2 counts all cycles.
+
+    Args:
+        aoi: Region used for bounds filtering and year-range validation.
+        start_year: First product year, inclusive.
+        end_year: Last product year, inclusive.
+        bands: Requested MCD12Q2 names from VIIRS_PHENOLOGY_DEFAULT_BANDS (all by default).
+
+    Returns:
+        One image per year with year and January 1 timestamp, uint8 NumCycles and int16 product-year day-of-year (January 1 = 1), retaining dates in adjacent years.
+
+    Raises:
+        ValueError: If bands is empty or unsupported, or the year range is invalid.
+    """
+    band_list = list(VIIRS_PHENOLOGY_DEFAULT_BANDS if bands is None else bands)
+    if not band_list:
+        raise ValueError("bands must name at least one band.")
+    if unknown := sorted(set(band_list).difference(VIIRS_PHENOLOGY_DEFAULT_BANDS)):
+        raise ValueError(f"Unsupported VNP22Q2 bands: {', '.join(unknown)}.")
+    validate_collection_year_range(
+        VIIRS_PHENOLOGY_COLLECTION, aoi, start_year, end_year, "VIIRS VNP22Q2 phenology"
+    )
+    source = ee.ImageCollection(VIIRS_PHENOLOGY_COLLECTION).filterBounds(aoi)
+    images = [
+        _vnp22q2_year(
+            ee.Image(source.filterDate(f"{year}-01-01", f"{year + 1}-01-01").first()),
+            year,
+            band_list,
+        )
+        for year in range(start_year, end_year + 1)
+    ]
+    return ee.ImageCollection(images)

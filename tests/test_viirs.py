@@ -1,4 +1,4 @@
-"""Tests for VIIRS nighttime lights and burned area."""
+"""Tests for VIIRS nighttime lights, burned area and phenology."""
 
 from collections.abc import Callable
 from unittest.mock import Mock, call, patch
@@ -6,6 +6,8 @@ from unittest.mock import Mock, call, patch
 import ee
 import pytest
 
+from eetools import constants
+from eetools.sensors.modis import preprocessing as modis
 from eetools.sensors.viirs import preprocessing as viirs
 
 
@@ -180,3 +182,123 @@ def test_get_viirs_burned_area_collection_real(small_aoi: ee.Geometry) -> None:
         .getInfo()
     )
     assert burned_fraction is not None and 0 <= burned_fraction <= 1
+
+
+# --------------------------------------------------------------------------- #
+# VNP22Q2 phenology                                                            #
+# --------------------------------------------------------------------------- #
+
+
+def test_viirs_phenology_constants() -> None:
+    assert constants.VIIRS_PHENOLOGY_COLLECTION == "NASA/VIIRS/002/VNP22Q2"
+    assert constants.VIIRS_PHENOLOGY_EPOCH_YEAR == 2000
+    assert constants.VIIRS_PHENOLOGY_FILL == 32767
+    expected_map = {
+        f"{modis_phase}_{cycle}": f"{viirs_phase}_{cycle}"
+        for cycle in (1, 2)
+        for modis_phase, viirs_phase in (
+            ("Greenup", "Onset_Greenness_Increase"),
+            ("MidGreenup", "Date_Mid_Greenup_Phase"),
+            ("Maturity", "Onset_Greenness_Maximum"),
+            ("MidGreendown", "Date_Mid_Senescence_Phase"),
+            ("Senescence", "Onset_Greenness_Decrease"),
+            ("Dormancy", "Onset_Greenness_Minimum"),
+        )
+    }
+    expected_bands = [
+        "NumCycles",
+        *(
+            band
+            for band in constants.MODIS_MCD12Q2_DATE_BANDS
+            if band not in ("Peak_1", "Peak_2")
+        ),
+    ]
+    assert expected_map == constants.VIIRS_PHENOLOGY_BAND_MAP
+    assert expected_bands == constants.VIIRS_PHENOLOGY_DEFAULT_BANDS
+
+
+@pytest.mark.parametrize(
+    "bands, message", [([], "at least one band"), (["Peak_1"], "Peak_1")]
+)
+def test_get_vnp22q2_rejects_bad_bands(bands: list[str], message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        viirs.get_vnp22q2(Mock(spec=ee.Geometry), 2022, 2022, bands)
+
+
+def test_get_vnp22q2_one_image_per_year() -> None:
+    aoi = Mock(spec=ee.Geometry)
+    bands = ["MidGreenup_1"]
+    with (
+        patch.object(viirs, "ee") as mock_ee,
+        patch.object(viirs, "validate_collection_year_range") as validate,
+        patch.object(viirs, "_vnp22q2_year") as per_year,
+    ):
+        viirs.get_vnp22q2(aoi, 2021, 2022, bands)
+    validate.assert_called_once_with(
+        "NASA/VIIRS/002/VNP22Q2", aoi, 2021, 2022, "VIIRS VNP22Q2 phenology"
+    )
+    assert mock_ee.ImageCollection.call_args_list == [
+        call("NASA/VIIRS/002/VNP22Q2"),
+        call([per_year.return_value] * 2),
+    ]
+    source = mock_ee.ImageCollection.return_value.filterBounds
+    source.assert_called_once_with(aoi)
+    assert source.return_value.filterDate.call_args_list == [
+        call("2021-01-01", "2022-01-01"),
+        call("2022-01-01", "2023-01-01"),
+    ]
+    assert [c.args[1:] for c in per_year.call_args_list] == [
+        (2021, bands),
+        (2022, bands),
+    ]
+
+
+@pytest.mark.ee
+@pytest.mark.parametrize(
+    "dates, masks, expected",
+    [
+        ([8036 + 139, 8036 + 400], [1, 0], (140, None, 1)),
+        ([8036 + 139, 8036 + 400], [1, 1], (140, 401, 2)),
+        ([8036 + 139, 8036 + 400], [0, 0], (None, None, 0)),
+        ([8036 - 10, 32767], [1, 1], (-9, None, 1)),
+    ],
+)
+def test_vnp22q2_year(
+    first_value: Callable[[ee.Image, str], int | None],
+    dates: list[int],
+    masks: list[int],
+    expected: tuple[int | None, int | None, int],
+) -> None:
+    image = (
+        ee.Image.constant(dates)
+        .toUint16()
+        .rename(["Date_Mid_Greenup_Phase_1", "Date_Mid_Greenup_Phase_2"])
+        .updateMask(ee.Image.constant(masks))
+    )
+    bands = ["MidGreenup_1", "MidGreenup_2", "NumCycles"]
+    out = viirs._vnp22q2_year(image, 2022, bands)
+    assert tuple(first_value(out, band) for band in bands) == expected
+    assert out.bandNames().getInfo() == bands
+    assert out.get("year").getInfo() == 2022
+    assert out.get("system:time_start").getInfo() == 1640995200000
+
+
+@pytest.mark.ee
+@pytest.mark.slow
+@pytest.mark.usefixtures("ee_session")
+def test_get_vnp22q2_real() -> None:
+    aoi = ee.Geometry.Rectangle([36.75, 0.25, 37.0, 0.5])
+    bands = ["MidGreenup_1"]
+    viirs_mean, modis_mean = [
+        ee.Image(collection.first())
+        .reduceRegion(ee.Reducer.mean(), aoi, 500)
+        .get("MidGreenup_1")
+        .getInfo()
+        for collection in (
+            viirs.get_vnp22q2(aoi, 2022, 2022, bands),
+            modis.get_mcd12q2(aoi, 2022, 2022, bands),
+        )
+    ]
+    print(f"Mean MidGreenup_1 (DOY): VIIRS {viirs_mean}, MODIS {modis_mean}")
+    assert viirs_mean is not None and modis_mean is not None
+    assert abs(viirs_mean - modis_mean) <= 30

@@ -19,6 +19,10 @@ from eetools.constants import (
     ETH_CANOPY_HEIGHT_SD_2020,
     GLAD_CANOPY_HEIGHT_2019,
     GLAD_CANOPY_HEIGHT_MAX_M,
+    GLAD_FOREST_HEIGHT_2000,
+    GLAD_FOREST_HEIGHT_2020,
+    GLAD_FOREST_HEIGHT_BANDS,
+    GLAD_FOREST_HEIGHT_CHANGE_BAND,
     META_CANOPY_HEIGHT_BAND,
     META_CANOPY_HEIGHT_COLLECTION,
     META_CANOPY_HEIGHT_LICENCE,
@@ -205,6 +209,29 @@ def get_glad_canopy_height_2019(
         native = collection.first().select(CANOPY_HEIGHT_SOURCE_BAND).projection()
         height = height.setDefaultProjection(native)
     return height.clip(aoi) if aoi is not None else height
+
+
+def get_glad_forest_height(aoi: ee.Geometry | None = None) -> ee.Image:
+    """Load GLAD GLCLU2020 forest height for 2000 and 2020 and their difference.
+    Zero is retained for below 3 m, non-forest or water. A change to or from zero crosses the 3 m floor.
+
+    Args:
+        aoi: Boundary to clip to, or None for the full extent.
+
+    Returns:
+        Two uint8 height bands and a signed int16 change band (2020 minus 2000), all in metres.
+    """
+    bands = []
+    for asset, name in zip(
+        (GLAD_FOREST_HEIGHT_2000, GLAD_FOREST_HEIGHT_2020),
+        GLAD_FOREST_HEIGHT_BANDS,
+        strict=True,
+    ):
+        bands.append(ee.Image(asset).select([CANOPY_HEIGHT_SOURCE_BAND], [name]))
+    height_2000, height_2020 = bands
+    change = height_2020.toInt16().subtract(height_2000).toInt16()
+    image = ee.Image.cat([*bands, change.rename(GLAD_FOREST_HEIGHT_CHANGE_BAND)])
+    return image.clip(aoi) if aoi is not None else image
 
 
 def _check_echosat_years(years: Sequence[int] | None) -> list[int]:

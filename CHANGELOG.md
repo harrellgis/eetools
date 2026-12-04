@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `get_glad_forest_height(aoi=None)` returns GLAD GLCLU2020 forest height for 2000 and 2020 and signed change in metres (#77).
+
 ## [0.26.0] - 2026-12-03
 
 ### Changed

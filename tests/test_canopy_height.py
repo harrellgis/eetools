@@ -5,7 +5,7 @@ canopy-height mosaic, so they are marked ``slow``. The woody-fraction graph is
 checked with mocks, and its maths on a synthetic 1 m CHM under the ``ee`` marker.
 """
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 import pytest
 
@@ -385,6 +385,86 @@ def test_eth_and_glad_real_forest_point(ee_session):
     assert 0 <= glad_v["canopy_height"] <= 60
     assert glad.projection().nominalScale().getInfo() == pytest.approx(30, rel=0.1)
     assert eth.bandNames().getInfo() == ["canopy_height", "canopy_height_sd"]
+
+
+# --------------------------------------------------------------------------- #
+# GLAD GLCLU2020 forest height                                                 #
+# --------------------------------------------------------------------------- #
+def test_glad_forest_height_constants():
+    from eetools import constants
+
+    assert (
+        constants.GLAD_FOREST_HEIGHT_2000
+        == "projects/glad/GLCLU2020/Forest_height_2000"
+    )
+    assert (
+        constants.GLAD_FOREST_HEIGHT_2020
+        == "projects/glad/GLCLU2020/Forest_height_2020"
+    )
+
+
+def test_get_glad_forest_height_bands_and_change(mock_ee):
+    source_2000, source_2020 = MagicMock(), MagicMock()
+    mock_ee.Image.side_effect = [source_2000, source_2020]
+    height_2000 = source_2000.select.return_value
+    height_2020 = source_2020.select.return_value
+    image = mock_ee.Image.cat.return_value
+
+    assert chm_mod.get_glad_forest_height() is image
+    assert mock_ee.Image.call_args_list == [
+        call("projects/glad/GLCLU2020/Forest_height_2000"),
+        call("projects/glad/GLCLU2020/Forest_height_2020"),
+    ]
+    source_2000.select.assert_called_once_with(["b1"], ["canopy_height_2000"])
+    source_2020.select.assert_called_once_with(["b1"], ["canopy_height_2020"])
+    signed_2020 = height_2020.toInt16.return_value
+    signed_2020.subtract.assert_called_once_with(height_2000)
+    change = signed_2020.subtract.return_value.toInt16.return_value
+    rename = change.rename
+    rename.assert_called_once_with("canopy_height_change")
+    mock_ee.Image.cat.assert_called_once_with(
+        [height_2000, height_2020, rename.return_value]
+    )
+    image.clip.assert_not_called()
+
+    mock_ee.Image.side_effect = [source_2000, source_2020]
+    assert chm_mod.get_glad_forest_height(mock_ee.Geometry) is image.clip.return_value
+    image.clip.assert_called_once_with(mock_ee.Geometry)
+
+
+@pytest.mark.ee
+@pytest.mark.parametrize("value_2000, value_2020, change", [(5, 12, 7), (12, 0, -12)])
+def test_glad_forest_height_change_synthetic(
+    ee_session, first_value, value_2000, value_2020, change
+):
+    sources = [
+        ee_session.Image.constant(value).toUint8().rename("b1")
+        for value in (value_2000, value_2020)
+    ]
+    with patch.object(chm_mod, "ee") as mock:
+        mock.Image.side_effect = sources
+        mock.Image.cat.side_effect = ee_session.Image.cat
+        image = chm_mod.get_glad_forest_height()
+
+    assert first_value(image, "canopy_height_2000") == value_2000
+    assert first_value(image, "canopy_height_2020") == value_2020
+    assert first_value(image, "canopy_height_change") == change
+    change_type = image.bandTypes().getInfo()["canopy_height_change"]
+    assert (change_type["min"], change_type["max"]) == (-32768, 32767)
+
+
+@pytest.mark.ee
+@pytest.mark.slow
+def test_glad_forest_height_real_forest_point(ee_session):
+    point = ee_session.Geometry.Point(36.62, -0.40)  # Aberdare forest, Kenya
+    image = chm_mod.get_glad_forest_height(point)
+    values = image.reduceRegion(ee_session.Reducer.first(), point, 30).getInfo()
+    assert 0 <= values["canopy_height_2000"] <= 60
+    assert 0 <= values["canopy_height_2020"] <= 60
+    assert (
+        values["canopy_height_change"]
+        == values["canopy_height_2020"] - values["canopy_height_2000"]
+    )
 
 
 # --------------------------------------------------------------------------- #

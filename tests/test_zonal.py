@@ -437,6 +437,26 @@ def test_scene_site_rows_rejects_bad_args(kwargs, match):
         zonal.scene_site_rows("COL", "REGIONS", **kwargs)
 
 
+def test_scene_site_rows_reduces_only_regions_near_scene() -> None:
+    collection, regions, image = Mock(), Mock(), Mock()
+    scale = 10
+    bounds = image.geometry.return_value.bounds.return_value
+    stacked = image.select.return_value.addBands.return_value.addBands.return_value
+
+    with patch.object(zonal, "ee") as mock_ee:
+        mock_ee.FeatureCollection.return_value = regions
+        mock_ee.Image.return_value = image
+        zonal.scene_site_rows(collection, regions, bands=["nirv"], scale=scale)
+        (per_image,) = collection.map.call_args.args
+        per_image(image)
+
+    bounds.buffer.assert_called_once_with(scale)
+    regions.filterBounds.assert_called_once_with(bounds.buffer.return_value)
+    assert stacked.reduceRegions.call_args.kwargs["collection"] is (
+        regions.filterBounds.return_value
+    )
+
+
 def test_scene_property_columns():
     assert zonal.scene_property_columns(["CLOUD_COVER", "system:time_start"]) == {
         "CLOUD_COVER": "CLOUD_COVER",

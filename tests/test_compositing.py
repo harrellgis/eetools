@@ -6,6 +6,7 @@ synthetic constant collections under the ``ee`` marker.
 """
 
 from collections.abc import Callable
+from datetime import UTC, datetime
 from unittest.mock import MagicMock
 
 import ee
@@ -330,7 +331,22 @@ def test_build_seasonal_composites_rejects_invalid_stat():
         )
 
 
-def test_build_seasonal_composites_rejects_invalid_months():
+def test_build_seasonal_composites_accepts_cross_year_months(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from eetools import compositing
+
+    mock_ee = MagicMock()
+    monkeypatch.setattr(compositing, "ee", mock_ee)
+
+    composites = compositing.build_seasonal_composites(
+        MagicMock(), ["b"], 2020, 2020, (12, 2), "dry"
+    )
+
+    assert composites is mock_ee.ImageCollection.fromImages.return_value
+
+
+def test_build_seasonal_composites_rejects_invalid_months() -> None:
     from eetools.compositing import build_seasonal_composites
 
     with pytest.raises(ValueError, match="season_months"):
@@ -339,7 +355,7 @@ def test_build_seasonal_composites_rejects_invalid_months():
             bands=["b"],
             start_year=2020,
             end_year=2021,
-            season_months=(5, 3),  # start > end
+            season_months=(0, 4),
             season_name="wet",
         )
 
@@ -443,6 +459,43 @@ def _value_at(ee, image, band, lon):
         .get(band)
         .getInfo()
     )
+
+
+@pytest.mark.ee
+@pytest.mark.usefixtures("ee_session")
+def test_build_seasonal_composites_cross_year_mean() -> None:
+    from eetools.compositing import build_seasonal_composites
+
+    collection = ee.ImageCollection(
+        [
+            ee.Image.constant(value)
+            .toFloat()
+            .rename("b")
+            .set("system:time_start", ee.Date(date).millis())
+            for value, date in [
+                (1, "2019-11-15"),
+                (2, "2019-12-15"),
+                (4, "2020-02-15"),
+                (8, "2020-03-15"),
+            ]
+        ]
+    )
+
+    composites = build_seasonal_composites(
+        collection, ["b"], 2020, 2020, (12, 2), "dry", composite_stat="mean"
+    )
+
+    assert composites.size().getInfo() == 1
+    composite = ee.Image(composites.first())
+    assert _value_at(ee, composite, "b", 0) == pytest.approx(3.0)
+    keys = ["year", "season_months", "system:time_start"]
+    assert ee.Dictionary.fromLists(
+        keys, [composite.get(k) for k in keys]
+    ).getInfo() == {
+        "year": 2020,
+        "season_months": "12-2",
+        "system:time_start": int(datetime(2019, 12, 1, tzinfo=UTC).timestamp() * 1000),
+    }
 
 
 @pytest.mark.ee

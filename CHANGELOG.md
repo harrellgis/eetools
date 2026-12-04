@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `build_seasonal_composites` and `run_seasonal_site_timeseries` accept cross-year seasons such as `(12, 2)`, labelled by the end month's year with `system:time_start` at the window start. `validate_season_months` gains `allow_cross_year` (#67).
+
 ## [0.26.0] - 2026-12-03
 
 ### Changed

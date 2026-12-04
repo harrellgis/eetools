@@ -598,18 +598,15 @@ def run_seasonal_site_timeseries(
 ) -> ee.FeatureCollection:
     """Build, composite, reduce and export a per-year seasonal spectral timeseries per site.
 
-    Seasonal sibling of :func:`run_site_timeseries`: the builder's ``[start_date, end_date)`` collection is
-    cut into ``season_months`` windows per year; a wider date range is safe (only the season months are used).
-
     Args:
         sites_fc: Site polygons; their union is the AOI passed to the builder.
         collection_builder: ``(aoi, start_date, end_date) -> ee.ImageCollection``.
         bands: Bands to composite and reduce.
-        start_date: Raw collection start passed to the builder; at least as early as the first season.
-        end_date: Raw collection end passed to the builder; at least as late as the last season.
-        start_year: First season year, inclusive.
-        end_year: Last season year, inclusive.
-        season_months: Inclusive 1-based ``(start, end)`` months, e.g. ``(3, 5)``; cross-year seasons are not supported.
+        start_date: Inclusive collection start passed to the builder. It must reach back to the first day of the first season's start month.
+        end_date: Exclusive collection end passed to the builder, at or after the end of the last season.
+        start_year: First season label year, inclusive.
+        end_year: Last season label year, inclusive.
+        season_months: Inclusive 1-based ``(start, end)`` months. Cross-year pairs such as ``(12, 2)`` are labelled by the end month's year.
         season_name: Label stored as the ``season`` property (e.g. 'wet', 'dry').
         export_folder: Drive folder for the output CSV.
         file_prefix: Filename prefix (no extension), also the EE task description.
@@ -624,7 +621,7 @@ def run_seasonal_site_timeseries(
         Per-site, per-year stats with ``year``, ``season``, ``season_months`` and ``composite_stat``; a Drive export starts.
 
     Raises:
-        ValueError: If composite_stat is unknown, season_months is not a valid in-year pair, or scale or min_pixels_per_region is not positive.
+        ValueError: If composite_stat is unknown, season_months is not a valid pair, or scale or min_pixels_per_region is not positive.
     """
     aoi = get_sites_geometry(sites_fc)
     collection = collection_builder(aoi, start_date, end_date)

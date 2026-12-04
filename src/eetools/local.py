@@ -1,4 +1,4 @@
-"""Summarize local raster pixels. SMA array helpers arrive with #60."""
+"""Summarize local raster pixels."""
 
 from collections.abc import Iterable
 from os import PathLike

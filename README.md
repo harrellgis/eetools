@@ -61,7 +61,7 @@ Extra features live behind [optional extras](https://packaging.python.org/en/lat
 | Extra | Adds | For |
 | --- | --- | --- |
 | `notebook` | [`geemap`](https://geemap.org/) | Interactive Earth Engine map visualization in Jupyter notebooks |
-| `local` | [`rasterio`](https://rasterio.readthedocs.io/) | Pixel area from local raster files with `eetools.local` |
+| `local` | [`rasterio`](https://rasterio.readthedocs.io/), [`scipy`](https://scipy.org/) | Pixel area from local raster files with `eetools.local`; FCLS unmixing with `eetools.sma` |
 
 ```bash
 # Local development — include an extra (or use --all-extras)

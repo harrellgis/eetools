@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - `eetools.local` computes pixel area, per-class areas, and frequency histograms locally. Install the `local` extra to calculate pixel area from a raster path (#66).
+- `eetools.sma` runs spectral mixture analysis on local reflectance arrays: FCLS unmixing (`fcls`, `unmix_pixels` with GV_shade and NDFI), the Souza QA checks (`sto_fractions`, `qa_row`), context-rule endmember candidates (`candidates`) and robust simplex-vertex endmembers (`vertex_spectra`). Ported from tgbs_rs with identical outputs. The `local` extra now adds `scipy` for `fcls` (#60).
 
 ### Changed
 - GEDI docs: the monthly images run 2019-04 to 2025-07, but 2025 is much sparser (~0.8 good L4A shots/km² vs ~3.4 in 2024 in a 0.5° Aberdares box, with several 2025 months holding no shots). `gedi_footprint_counts` notes that counts depend on region size and track coverage. Zero 2025 counts at small sites were sparse data, not a bug (#59).

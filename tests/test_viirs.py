@@ -191,7 +191,8 @@ def test_get_viirs_burned_area_collection_real(small_aoi: ee.Geometry) -> None:
 
 def test_viirs_phenology_constants() -> None:
     assert constants.VIIRS_PHENOLOGY_COLLECTION == "NASA/VIIRS/002/VNP22Q2"
-    assert constants.VIIRS_PHENOLOGY_EPOCH_YEAR == 2000
+    assert constants.VIIRS_PHENOLOGY_BASE_YEAR == 2000
+    assert constants.VIIRS_PHENOLOGY_DAYS_PER_YEAR == 366
     assert constants.VIIRS_PHENOLOGY_FILL == 32767
     expected_map = {
         f"{modis_phase}_{cycle}": f"{viirs_phase}_{cycle}"
@@ -253,14 +254,23 @@ def test_get_vnp22q2_one_image_per_year() -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    "year, offset",
+    [(2000, 0), (2020, 7320), (2021, 7686), (2022, 8052), (2024, 8784)],
+)
+def test_vnp22q2_offset_is_366_per_year(year: int, offset: int) -> None:
+    # VIIRS GLSP User Guide C2, Table 1: offset -366 * (year - 2000), leap or not.
+    assert viirs._vnp22q2_offset(year) == offset
+
+
 @pytest.mark.ee
 @pytest.mark.parametrize(
     "dates, masks, expected",
     [
-        ([8036 + 139, 8036 + 400], [1, 0], (140, None, 1)),
-        ([8036 + 139, 8036 + 400], [1, 1], (140, 401, 2)),
-        ([8036 + 139, 8036 + 400], [0, 0], (None, None, 0)),
-        ([8036 - 10, 32767], [1, 1], (-9, None, 1)),
+        ([8053, 8052 + 400], [1, 0], (1, None, 1)),
+        ([8052 + 140, 8052 + 400], [1, 1], (140, 400, 2)),
+        ([8052 + 140, 8052 + 400], [0, 0], (None, None, 0)),
+        ([8052 - 10, 32767], [1, 1], (-10, None, 1)),
     ],
 )
 def test_vnp22q2_year(
@@ -287,18 +297,17 @@ def test_vnp22q2_year(
 @pytest.mark.slow
 @pytest.mark.usefixtures("ee_session")
 def test_get_vnp22q2_real() -> None:
-    aoi = ee.Geometry.Rectangle([36.75, 0.25, 37.0, 0.5])
+    # Single-season Iowa cropland: a date-offset error shows as a shifted paired median.
+    aoi = ee.Geometry.Rectangle([-93.75, 42.0, -93.5, 42.25])
     bands = ["MidGreenup_1"]
-    viirs_mean, modis_mean = [
-        ee.Image(collection.first())
-        .reduceRegion(ee.Reducer.mean(), aoi, 500)
+    viirs_doy = ee.Image(viirs.get_vnp22q2(aoi, 2022, 2022, bands).first())
+    modis_doy = ee.Image(modis.get_mcd12q2(aoi, 2022, 2022, bands).first())
+    paired = viirs_doy.subtract(modis_doy.reproject(viirs_doy.projection()))
+    median = (
+        paired.reduceRegion(ee.Reducer.median(), aoi, 500, maxPixels=1e9)
         .get("MidGreenup_1")
         .getInfo()
-        for collection in (
-            viirs.get_vnp22q2(aoi, 2022, 2022, bands),
-            modis.get_mcd12q2(aoi, 2022, 2022, bands),
-        )
-    ]
-    print(f"Mean MidGreenup_1 (DOY): VIIRS {viirs_mean}, MODIS {modis_mean}")
-    assert viirs_mean is not None and modis_mean is not None
-    assert abs(viirs_mean - modis_mean) <= 30
+    )
+    print(f"Median paired VIIRS - MODIS MidGreenup_1 (days): {median}")
+    assert median is not None
+    assert abs(median) <= 7

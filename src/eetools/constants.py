@@ -1417,10 +1417,12 @@ MODIS_MCD12Q2_FILL = 32767
 
 #################### VIIRS VNP22Q2 land-surface phenology ############################
 # 500 m yearly, 2013–2025 (metadata checked 2026-12-04); no cycle-count band.
-# Probe 2026-12-04: 2022 dates span 8053–8432, consistent with days since
-# 2000-01-01. The catalog gives no epoch.
+# Dates are day-of-year with offset -366 * (year - 2000), i.e. 366 slots per year
+# from 2000, not calendar days (VIIRS GLSP User Guide C2, 2023, Table 1). Probe
+# 2026-12-04: the 2022 minimum is 8053 = DOY 1.
 VIIRS_PHENOLOGY_COLLECTION = "NASA/VIIRS/002/VNP22Q2"
-VIIRS_PHENOLOGY_EPOCH_YEAR = 2000
+VIIRS_PHENOLOGY_BASE_YEAR = 2000
+VIIRS_PHENOLOGY_DAYS_PER_YEAR = 366
 VIIRS_PHENOLOGY_FILL = 32767
 VIIRS_PHENOLOGY_BAND_MAP: dict[str, str] = {
     f"{modis_phase}_{cycle}": f"{viirs_phase}_{cycle}"

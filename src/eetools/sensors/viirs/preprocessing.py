@@ -10,15 +10,15 @@ from eetools.constants import (
     VIIRS_NTL_COLLECTION,
     VIIRS_NTL_MAX_QUALITY_FLAG,
     VIIRS_PHENOLOGY_BAND_MAP,
+    VIIRS_PHENOLOGY_BASE_YEAR,
     VIIRS_PHENOLOGY_COLLECTION,
     VIIRS_PHENOLOGY_CYCLE_BAND,
+    VIIRS_PHENOLOGY_DAYS_PER_YEAR,
     VIIRS_PHENOLOGY_DEFAULT_BANDS,
-    VIIRS_PHENOLOGY_EPOCH_YEAR,
     VIIRS_PHENOLOGY_FILL,
     VIIRS_PHENOLOGY_MID_GREENUP_BANDS,
 )
 from eetools.sensors.modis.masking import add_modis_burned_band
-from eetools.sensors.modis.preprocessing import days_since_epoch
 from eetools.sensors.viirs.masking import mask_viirs_ntl_qa
 from eetools.utils import (
     set_year,
@@ -27,9 +27,14 @@ from eetools.utils import (
 )
 
 
+def _vnp22q2_offset(year: int) -> int:
+    """Raw VNP22Q2 date value minus this offset is the product-year day-of-year."""
+    return VIIRS_PHENOLOGY_DAYS_PER_YEAR * (year - VIIRS_PHENOLOGY_BASE_YEAR)
+
+
 def _vnp22q2_year(image: ee.Image, year: int, bands: list[str]) -> ee.Image:
     """Convert the requested phenology bands for one product year."""
-    offset = days_since_epoch(year) - days_since_epoch(VIIRS_PHENOLOGY_EPOCH_YEAR) - 1
+    offset = _vnp22q2_offset(year)
     parts = []
     for band in bands:
         if band == VIIRS_PHENOLOGY_CYCLE_BAND:
@@ -159,7 +164,9 @@ def get_vnp22q2(
 ) -> ee.ImageCollection:
     """Load annual VIIRS VNP22Q2 phenology at 500 m with MCD12Q2 band names.
 
-    NumCycles counts valid MidGreenup dates and is capped at 2. MCD12Q2 counts all cycles.
+    Cycles are calendar-year data cycles, not MCD12Q2's peak-year cycles, so numbering can differ
+    in bimodal regions. NumCycles counts data cycles with a valid MidGreenup (capped at 2).
+    Curvature-based dates differ from MCD12Q2's amplitude thresholds by days.
 
     Args:
         aoi: Region used for bounds filtering and year-range validation.

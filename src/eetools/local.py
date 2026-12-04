@@ -79,5 +79,7 @@ def frequency_histogram(values: ArrayLike) -> dict[int, int]:
         Pixel count per integer value, in ascending order.
     """
     cells: NDArray = np.ma.asarray(values).compressed()
-    codes, counts = np.unique(cells[np.isfinite(cells)].astype(int), return_counts=True)
+    if not np.issubdtype(cells.dtype, np.integer):
+        cells = cells[np.isfinite(cells)].astype(int)
+    codes, counts = np.unique(cells, return_counts=True)
     return {int(code): int(count) for code, count in zip(codes, counts, strict=True)}

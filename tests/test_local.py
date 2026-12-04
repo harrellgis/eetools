@@ -81,6 +81,11 @@ def test_frequency_histogram_filters_casts_and_sorts() -> None:
     )
 
 
+def test_frequency_histogram_keeps_large_unsigned_codes() -> None:
+    values = np.array([2**64 - 1, 2**63, 2**64 - 1], dtype=np.uint64)
+    assert frequency_histogram(values) == {2**63: 1, 2**64 - 1: 2}
+
+
 def test_local_numpy_functions_do_not_import_rasterio() -> None:
     subprocess.run(
         [

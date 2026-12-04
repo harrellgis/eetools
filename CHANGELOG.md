@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-04
+
 ### Added
 - `build_period_stack` accepts `band_name="{band}"` for a single period, preserving the input band names even when the window is empty (#76).
 - `get_s2_sr_collection(..., cloud_buffer_m=, water_buffer_m=)` and `build_cloudfree_s2sr_col(..., cloud_buffer_m=)` dilate the cloud mask (either method; on top of s2cloudless's 50 m) and grow the water mask by N metres before they are applied, dropping haze and river-edge fringes. Default 0 leaves output unchanged (#71).

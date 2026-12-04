@@ -152,6 +152,54 @@ def test_sensitivity_empty_pixels() -> None:
         assert np.isnan(row[f"mad_{metric}"])
 
 
+def test_out_of_range_rows() -> None:
+    rng = np.random.default_rng(5)
+    inside = rng.dirichlet([1, 1, 1, 1], size=95) @ TRUE_EM.T
+    outside = np.tile(1.5 * SPECTRA["GV"], (5, 1))
+    fractions, _ = sma.fcls(outside, TRUE_EM)
+    expected_residuals = (outside - fractions @ TRUE_EM.T).mean(axis=0)
+    rows = sma.out_of_range(np.vstack([inside, outside]), TRUE_EM, BANDS)
+    assert [(row["class"], row["side"]) for row in rows] == [
+        (name, side) for name in sma.CLASSES for side in ("low", "high")
+    ]
+    for row in rows:
+        if (row["class"], row["side"]) in {("GV", "high"), ("Shade", "low")}:
+            assert row["n_px"] == 5
+            assert row["share"] == pytest.approx(0.05)
+            assert row["resid_B8"] > 0
+            residuals = [row[f"resid_{band}"] for band in BANDS]
+            assert residuals == pytest.approx(expected_residuals)
+        else:
+            assert row["n_px"] == 0
+            assert row["share"] == 0
+            assert all(np.isnan(row[f"resid_{band}"]) for band in BANDS)
+    assert all(row["share"] == 0 for row in sma.out_of_range(inside, TRUE_EM, BANDS))
+
+
+def test_out_of_range_matches_qa_row() -> None:
+    pixels = np.stack([SPECTRA["Shade"], SPECTRA["Soil"], 1.5 * SPECTRA["GV"]])
+    qa = sma.qa_row(pixels, TRUE_EM, sma.unmix_pixels(pixels, TRUE_EM))
+    rows = sma.out_of_range(pixels, TRUE_EM, BANDS)
+    for index, name in enumerate(sma.CLASSES):
+        low, high = rows[2 * index : 2 * index + 2]
+        assert 1 - low["share"] - high["share"] == pytest.approx(qa[f"in_range_{name}"])
+
+
+def test_out_of_range_raises() -> None:
+    with pytest.raises(ValueError, match="bands"):
+        sma.out_of_range(SPECTRA["GV"][None, :], TRUE_EM, BANDS[:-1])
+
+
+@pytest.mark.filterwarnings("error")
+def test_out_of_range_empty_pixels() -> None:
+    rows = sma.out_of_range(np.empty((0, len(BANDS))), TRUE_EM, BANDS)
+    assert len(rows) == 8
+    for row in rows:
+        assert row["n_px"] == 0
+        assert np.isnan(row["share"])
+        assert all(np.isnan(row[f"resid_{band}"]) for band in BANDS)
+
+
 def test_fcls_rejects_nonfinite_endmembers() -> None:
     endmembers = TRUE_EM.copy()
     endmembers[0, 0] = np.nan

@@ -208,6 +208,50 @@ def endmember_sensitivity(
     return rows
 
 
+def out_of_range(
+    pixels: np.ndarray, endmembers: np.ndarray, bands: list[str]
+) -> list[dict[str, Any]]:
+    """Diagnose out-of-range fractions and their band residuals.
+
+    Args:
+        pixels: Pixel-by-band reflectance observations.
+        endmembers: Band-by-class reflectance matrix with columns in CLASSES order.
+        bands: Band names in pixel column order.
+
+    Returns:
+        Rows in class order, low then high, with counts, shares and mean FCLS residuals.
+    """
+    if len(bands) != pixels.shape[1]:
+        raise ValueError("bands must match the number of pixel columns")
+    fractions, _ = fcls(pixels, endmembers)
+    sto = sto_fractions(pixels, endmembers)
+    residuals = pixels - fractions @ endmembers.T
+    n = len(pixels)
+    rows: list[dict[str, Any]] = []
+    for i, name in enumerate(CLASSES):
+        low = sto[:, i] < -_RANGE_TOL
+        high = sto[:, i] > 1 + _RANGE_TOL
+        for side, mask in (("low", low), ("high", high)):
+            n_px = int(mask.sum())
+            means = (
+                residuals[mask].mean(axis=0) if n_px else np.full(len(bands), np.nan)
+            )
+            row = {
+                "class": name,
+                "side": side,
+                "n_px": n_px,
+                "share": n_px / n if n else np.nan,
+            }
+            row.update(
+                {
+                    f"resid_{band}": float(mean)
+                    for band, mean in zip(bands, means, strict=True)
+                }
+            )
+            rows.append(row)
+    return rows
+
+
 # --------------------------------------------------------------------------- #
 # Endmember selection                                                         #
 # --------------------------------------------------------------------------- #

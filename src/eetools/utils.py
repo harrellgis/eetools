@@ -61,18 +61,21 @@ def _utc_day(ms: int) -> str:
 def get_season_window(
     year: int | ee.Number, start_month: int, end_month: int
 ) -> tuple[ee.Date, ee.Date]:
-    """Build a date window for a season within one calendar year.
+    """Build a date window for an in-year or cross-year season.
 
     Args:
-        year: Calendar year of the season.
+        year: Calendar year of the season's end month.
         start_month: First month of the season, from 1 to 12.
         end_month: Last month of the season, from 1 to 12.
 
     Returns:
         The first day of the start month and the exclusive end date after the last month.
     """
+    start_year = year
+    if start_month > end_month:
+        start_year = year - 1 if isinstance(year, int) else ee.Number(year).subtract(1)
     return (
-        ee.Date.fromYMD(year, start_month, 1),
+        ee.Date.fromYMD(start_year, start_month, 1),
         ee.Date.fromYMD(year, end_month, 1).advance(1, "month"),
     )
 
@@ -140,19 +143,20 @@ def get_available_window(
 
 
 def validate_season_months(
-    months: Sequence[int], name: str = "months"
+    months: Sequence[int], name: str = "months", *, allow_cross_year: bool = False
 ) -> tuple[int, int]:
-    """Validate an inclusive month window within a calendar year.
+    """Validate an inclusive month window with optional cross-year support.
 
     Args:
-        months: Start and end months in calendar order, from 1 to 12.
+        months: Start and end months, each from 1 to 12.
         name: Argument name to include in validation errors.
+        allow_cross_year: Allow the start month to follow the end month.
 
     Returns:
         The start and end months as integers.
 
     Raises:
-        ValueError: If the pair has the wrong length, is not whole months, is out of range, or crosses the year end.
+        ValueError: If the pair has invalid months or crosses the year end without opt-in.
     """
     if len(months) != 2:
         raise ValueError(f"{name} must be (start_month, end_month), got {months}.")
@@ -161,7 +165,7 @@ def validate_season_months(
     m0, m1 = int(months[0]), int(months[1])
     if not (1 <= m0 <= 12 and 1 <= m1 <= 12):
         raise ValueError(f"{name} must be in 1-12, got {months}.")
-    if m0 > m1:
+    if m0 > m1 and not allow_cross_year:
         raise ValueError(
             f"{name} {months} crosses the year end. Seasons stay inside one "
             "calendar year; split a cross-year window into two composites."

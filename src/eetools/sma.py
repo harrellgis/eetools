@@ -181,8 +181,8 @@ def candidates(
     Args:
         refl: Reflectance in (pixels, bands).
         bands: Reflectance band names in column order.
-        woody_gv: Woody fractions at gv_height_m, aligned with refl.
-        woody_nonwoody: Woody fractions at nonwoody_height_m, aligned with refl.
+        woody_gv: Woody fractions at the GV canopy height, aligned with refl.
+        woody_nonwoody: Woody fractions at the non-woody height, aligned with refl.
         chm_valid: Valid CHM fractions aligned with refl.
         band_map: Logical reflectance band names mapped to names in bands.
         chm_valid_min: Minimum valid CHM fraction.

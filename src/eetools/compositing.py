@@ -198,8 +198,10 @@ def _validate_periods(
     labels = [str(p[0]) for p in periods]
     if len(set(labels)) != len(labels):
         raise ValueError(f"period labels must be unique; got {labels}")
-    if "{band}" not in band_name or "{label}" not in band_name:
-        raise ValueError("band_name must contain '{band}' and '{label}'.")
+    if "{band}" not in band_name or (len(periods) > 1 and "{label}" not in band_name):
+        raise ValueError(
+            "band_name must contain '{band}' and, for multiple periods, '{label}'."
+        )
     return labels
 
 
@@ -238,7 +240,7 @@ def period_stack_band_names(
         bands: Composite bands, in order.
         labels: Period labels, in order.
         add_clear_count: Whether each period also has a ``clear_count`` band (same as ``"clear_count"`` in ``qa_layers``).
-        band_name: Format string with ``{band}`` and ``{label}`` (default ``PERIOD_BAND_NAME``).
+        band_name: Format string (default ``{band}_{label}``). A single period may omit ``{label}``.
         qa_layers: Per-pixel QA layers, any of ``COMPOSITE_QA_LAYERS`` (``"clear_count"``, ``"doy"``, ``"gap"``).
 
     Returns:
@@ -355,10 +357,10 @@ def build_period_stack(
     Args:
         collection: Images to composite (e.g. a cloud-masked Sentinel-2 collection); each needs ``system:time_start`` for "doy"/"gap".
         bands: Bands to composite, in output order; the QA layers are computed on the first band's mask (its clear observations).
-        periods: (label, start, end) per period, end exclusive; dates as 'YYYY-MM-DD' strings or ee.Date. Labels must be unique and are written into the band names.
+        periods: (label, start, end) per period, end exclusive; dates as 'YYYY-MM-DD' strings or ee.Date. Labels must be unique.
         composite_stat: 'mean', 'median' (default), 'sum', 'max', 'min', or 'pNN' (percentile, NN 1–99). An empty period or a pixel without a clear observation is masked.
         add_clear_count: Add a uint16 ``clear_count`` band per period (0 where no clear observation); same as ``"clear_count"`` in ``qa_layers``.
-        band_name: Format string for output band names, with ``{band}`` and ``{label}`` (default ``PERIOD_BAND_NAME``, ``{band}_{label}``); QA bands are named the same way.
+        band_name: Format string for output band names, QA bands included (default ``{band}_{label}``); a single period may omit ``{label}``, keeping the input band names.
         qa_layers: Any of ``COMPOSITE_QA_LAYERS``: ``"clear_count"``; ``"doy"`` (``obs_doy_median/min/max`` of clear observations, day 1 = 1 January of the period's start year, continuing past 365/366; not "the date of the median value", about one extra band of cost);
             ``"gap"`` (``obs_gap_max``, longest gap in days between clear observations with the period bounds as ends, as in FORCE; 0 at the start for a first-day observation, the period length when none; a per-pixel sort, costlier than "doy").
 
@@ -366,7 +368,7 @@ def build_period_stack(
         ee.Image with the bands of :func:`period_stack_band_names`, period by period. Composite, ``obs_doy_*`` and ``obs_gap_max`` bands are float; ``clear_count`` bands are uint16.
 
     Raises:
-        ValueError: If composite_stat is invalid, bands or periods are empty, period labels repeat, band_name lacks a placeholder, or qa_layers names an unknown layer.
+        ValueError: If composite_stat is invalid, bands or periods are empty, period labels repeat, band_name lacks a required placeholder, or qa_layers names an unknown layer.
     """
     _validate_composite_stat(composite_stat)
     bands = list(bands)

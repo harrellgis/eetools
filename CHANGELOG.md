@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `build_period_stack` accepts `band_name="{band}"` for a single period, preserving the input band names even when the window is empty (#76).
+
 ## [0.27.0] - 2026-12-04
 
 ### Added

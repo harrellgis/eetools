@@ -573,6 +573,22 @@ def test_period_stack_band_names():
     assert period_stack_band_names(["a"], ["x"], band_name="{label}|{band}") == ["x|a"]
 
 
+def test_period_stack_band_names_single_period_without_label() -> None:
+    from eetools.compositing import period_stack_band_names
+
+    assert period_stack_band_names(
+        ["r", "g"], ["p"], band_name="{band}", qa_layers=("clear_count",)
+    ) == ["r", "g", "clear_count"]
+
+
+def test_validate_periods_single_period_without_label() -> None:
+    from eetools.compositing import _validate_periods
+
+    assert _validate_periods(["b"], [("p", "2021-01-01", "2022-01-01")], "{band}") == [
+        "p"
+    ]
+
+
 def test_period_stack_band_names_qa_layers():
     from eetools.compositing import period_stack_band_names
 
@@ -600,7 +616,17 @@ def test_period_stack_band_names_qa_layers():
         ({"bands": []}, "bands"),
         ({"periods": []}, "periods"),
         ({"periods": [("p", "2021-01-01", "2022-01-01")] * 2}, "unique"),
-        ({"band_name": "{band}"}, "band_name"),
+        (
+            {
+                "band_name": "{band}",
+                "periods": [
+                    ("p", "2021-01-01", "2022-01-01"),
+                    ("q", "2022-01-01", "2023-01-01"),
+                ],
+            },
+            "band_name",
+        ),
+        ({"band_name": "{label}"}, "band_name"),
         ({"composite_stat": "bogus"}, "composite_stat"),
         ({"qa_layers": ("cloud_distance",)}, "qa_layers"),
         ({"qa_layers": "doy"}, "qa_layers"),
@@ -617,6 +643,25 @@ def test_build_period_stack_validates_before_ee(kwargs, match):
     }
     with pytest.raises(ValueError, match=match):
         build_period_stack(**args)
+
+
+@pytest.mark.ee
+def test_build_period_stack_single_window_keeps_band_names(ee_session, masked_triplet):
+    from eetools.compositing import build_period_stack
+
+    full = build_period_stack(
+        masked_triplet, ["b"], [("apr", "2021-04-01", "2021-05-01")], band_name="{band}"
+    )
+    empty = build_period_stack(
+        masked_triplet,
+        ["b"],
+        [("none", "2022-01-01", "2022-02-01")],
+        band_name="{band}",
+    )
+    assert full.bandNames().getInfo() == ["b"]
+    assert empty.bandNames().getInfo() == ["b"]
+    assert _value_at(ee_session, full, "b", 0.5) == pytest.approx(0.4)
+    assert _value_at(ee_session, empty, "b", 0.5) is None  # masked
 
 
 @pytest.mark.ee

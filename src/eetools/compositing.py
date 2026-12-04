@@ -361,8 +361,8 @@ def build_period_stack(
         composite_stat: 'mean', 'median' (default), 'sum', 'max', 'min', or 'pNN' (percentile, NN 1–99). An empty period or a pixel without a clear observation is masked.
         add_clear_count: Add a uint16 ``clear_count`` band per period (0 where no clear observation); same as ``"clear_count"`` in ``qa_layers``.
         band_name: Format string for output band names, QA bands included (default ``{band}_{label}``); a single period may omit ``{label}``, keeping the input band names.
-        qa_layers: Any of ``COMPOSITE_QA_LAYERS``: ``"clear_count"``; ``"doy"`` (``obs_doy_median/min/max`` of clear observations, day 1 = 1 January of the period's start year, continuing past 365/366; not "the date of the median value", about one extra band of cost);
-            ``"gap"`` (``obs_gap_max``, longest gap in days between clear observations with the period bounds as ends, as in FORCE; 0 at the start for a first-day observation, the period length when none; a per-pixel sort, costlier than "doy").
+        qa_layers: Any of ``COMPOSITE_QA_LAYERS``: ``"clear_count"``; ``"doy"`` (``obs_doy_median/min/max`` of clear observations, day 1 = 1 January of the period's start year, continuing past 365/366; not "the date of the median value", no measurable EECU cost);
+            ``"gap"`` (``obs_gap_max``, longest gap in days between clear observations with the period bounds as ends, as in FORCE; 0 at the start for a first-day observation, the period length when none; a per-pixel sort, about a third more export EECU). Costs measured on one S2 window export (#62).
 
     Returns:
         ee.Image with the bands of :func:`period_stack_band_names`, period by period. Composite, ``obs_doy_*`` and ``obs_gap_max`` bands are float; ``clear_count`` bands are uint16.

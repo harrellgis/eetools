@@ -61,10 +61,12 @@ Extra features live behind [optional extras](https://packaging.python.org/en/lat
 | Extra | Adds | For |
 | --- | --- | --- |
 | `notebook` | [`geemap`](https://geemap.org/) | Interactive Earth Engine map visualization in Jupyter notebooks |
+| `local` | [`rasterio`](https://rasterio.readthedocs.io/), [`scipy`](https://scipy.org/) | Pixel area from local raster files with `eetools.local`; FCLS unmixing with `eetools.sma` |
 
 ```bash
 # Local development — include an extra (or use --all-extras)
 uv sync --extra notebook
+uv sync --extra local
 
 # As a dependency in another project
 uv pip install -e "/path/to/eetools[notebook]"
@@ -192,6 +194,10 @@ Every composite builder (`build_composite`, `build_period_composites`,
 - `"gap"` adds `obs_gap_max`: the longest interval in days between consecutive clear
   observations, with the window's start and end as boundaries (FORCE's clear-sky gap
   statistic). It needs a window, so `build_composite` doesn't offer it.
+
+Cost, from one profiled export (4 km × 4 km, 10 m, 25 Sentinel-2 scenes, B4 and B8; one
+run per variant, so differences under ~20% are noise): `"doy"` cost nothing measurable
+(13.0 EECU-s against a 15.7 EECU-s baseline), and `"gap"` added about a third (21.3 EECU-s).
 
 These layers show whether a composite leans early or late in its window, or is "clear"
 only at its ends, which a scene list cannot: cloud masking makes each pixel's usable

@@ -6,17 +6,16 @@ import pytest
 
 
 @pytest.mark.parametrize(
-    ("months", "allow_cross_year", "expected"),
-    [([1, 12], False, (1, 12)), ((12, 2), True, (12, 2))],
+    ("months", "options", "expected"),
+    [([1, 12], {}, (1, 12)), ((12, 2), {"allow_cross_year": True}, (12, 2))],
 )
 def test_validate_season_months_returns_int_pair(
     months: list[int] | tuple[int, int],
-    allow_cross_year: bool,
+    options: dict[str, bool],
     expected: tuple[int, int],
 ) -> None:
     from eetools.utils import validate_season_months
 
-    options = {"allow_cross_year": True} if allow_cross_year else {}
     start, end = validate_season_months(months, "season_months", **options)
     assert (start, end) == expected
     assert type(start) is int
@@ -65,3 +64,17 @@ def test_get_season_window_uses_end_month_year(
         call(2020, end_month, 1),
     ]
     date.fromYMD.return_value.advance.assert_called_once_with(1, "month")
+
+
+def test_get_season_window_shifts_server_side_year() -> None:
+    from eetools.utils import get_season_window
+
+    with patch("eetools.utils.ee") as ee_mock:
+        year = ee_mock.Number.return_value
+        get_season_window(year, 12, 2)
+
+    ee_mock.Number.return_value.subtract.assert_called_once_with(1)
+    assert ee_mock.Date.fromYMD.call_args_list == [
+        call(year.subtract.return_value, 12, 1),
+        call(year, 2, 1),
+    ]

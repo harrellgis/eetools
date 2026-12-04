@@ -46,8 +46,31 @@ def test_validate_collection_date_range_end_is_exclusive(end_day: int) -> None:
         if end_day == 41:
             utils.validate_collection_date_range("C", "AOI", start, end)
         else:
-            with pytest.raises(ValueError, match="later than the day after"):
+            with pytest.raises(
+                ValueError, match="later than the end of the most recent"
+            ):
                 utils.validate_collection_date_range("C", "AOI", start, end)
+
+
+@pytest.mark.parametrize(
+    ("max_end", "last_end_day"),
+    [(71 * DAY_MS, 71), (41 * DAY_MS, 41), (41 * DAY_MS - 1000, 41), (None, 41)],
+    ids=["monthly", "daily-midnight", "daily-within-day", "missing-time-end"],
+)
+def test_validate_collection_date_range_end_of_image_period(
+    max_end: int | None, last_end_day: int
+) -> None:
+    extent = {"n": 2, "min": 10 * DAY_MS, "max": 40 * DAY_MS, "max_end": max_end}
+    start = SimpleNamespace(millis=lambda: 20 * DAY_MS)
+    with patch.object(utils, "_collection_extent", return_value=extent):
+        for end_day in (last_end_day, last_end_day + 1):
+            extent |= {"start": 20 * DAY_MS, "end": end_day * DAY_MS}
+            end = SimpleNamespace(millis=lambda e=end_day * DAY_MS: e)
+            if end_day == last_end_day:
+                utils.validate_collection_date_range("C", "AOI", start, end)
+            else:
+                with pytest.raises(ValueError, match="later than the end of the most"):
+                    utils.validate_collection_date_range("C", "AOI", start, end)
 
 
 def test_get_available_window_rejects_empty_collection() -> None:

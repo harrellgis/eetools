@@ -6,6 +6,10 @@ branches using a constant collection built in-memory. Vector utilities have
 moved to ``tests/test_vectors.py``.
 """
 
+from types import ModuleType
+from unittest.mock import patch
+
+import ee
 import pytest
 
 pytestmark = pytest.mark.ee
@@ -191,6 +195,41 @@ def test_validate_collection_date_range_rejects_inverted_range(ee_session):
             end_date=ee_session.Date("2021-01-01"),
             sensor_label="CHIRPS imagery",
         )
+
+
+@pytest.mark.parametrize(
+    ("has_time_end", "accepted_end", "rejected_end"),
+    [(True, "2025-01-01", "2025-01-02"), (False, "2024-12-02", "2025-01-01")],
+)
+def test_validate_collection_date_range_synthetic_monthly(
+    ee_session: ModuleType, has_time_end: bool, accepted_end: str, rejected_end: str
+) -> None:
+    from eetools import utils
+
+    aoi = ee_session.Geometry.Rectangle([36.8, -3.4, 36.9, -3.3])
+    images = []
+    for start, end in [("2024-11-01", "2024-12-01"), ("2024-12-01", "2025-01-01")]:
+        properties = {"system:time_start": ee_session.Date(start).millis()}
+        if has_time_end:
+            properties["system:time_end"] = ee_session.Date(end).millis()
+        images.append(ee_session.Image.constant(1).clip(aoi).set(properties))
+    collection = ee_session.ImageCollection(images)
+
+    def image_collection(asset_id: str) -> ee.ImageCollection:
+        return (
+            collection if asset_id == "SYNTH" else ee_session.ImageCollection(asset_id)
+        )
+
+    start_date = ee_session.Date("2024-11-01")
+    with patch.object(utils, "ee", wraps=ee_session) as utils_ee:
+        utils_ee.ImageCollection.side_effect = image_collection
+        utils.validate_collection_date_range(
+            "SYNTH", aoi, start_date, ee_session.Date(accepted_end)
+        )
+        with pytest.raises(ValueError, match="later than the end of the most recent"):
+            utils.validate_collection_date_range(
+                "SYNTH", aoi, start_date, ee_session.Date(rejected_end)
+            )
 
 
 @pytest.mark.slow

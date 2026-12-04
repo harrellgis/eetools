@@ -39,6 +39,7 @@ def _collection_extent(
                 "n": col.size(),
                 "min": col.aggregate_min("system:time_start"),
                 "max": col.aggregate_max("system:time_start"),
+                "max_end": col.aggregate_max("system:time_end"),
                 **extra,
             }
         ).getInfo(),
@@ -188,8 +189,8 @@ def validate_collection_date_range(
         collection_id: EE collection asset ID string, or list of IDs that are merged before checking.
         aoi: Area of interest as ee.Geometry used to filter the collection.
         start_date: Requested start as ee.Date, earlier than end_date.
-        end_date: Requested end as ee.Date, exclusive as in filterDate and at most
-            the day after the last image.
+        end_date: Exclusive end, up to the latest image period's end rounded up to a
+            UTC day boundary, or the day after the newest image if later.
         sensor_label: Human-readable sensor name used in error messages (default 'imagery').
 
     Raises:
@@ -225,12 +226,18 @@ def validate_collection_date_range(
         raise ValueError(
             f"Invalid start_date: {s_str} is earlier than the first available {sensor_label} date over this AOI ({min_str})."
         )
-    # end_date is exclusive (as in filterDate), so "through the last image day" is
-    # that day + 1; compare by calendar day.
-    after_last = (_dt.date.fromisoformat(max_str) + _dt.timedelta(days=1)).isoformat()
-    if e_str > after_last:
+    one_day = _dt.timedelta(days=1)
+    end_bound = (_dt.date.fromisoformat(max_str) + one_day).isoformat()
+    max_end = extent.get("max_end")
+    if max_end is not None:
+        period_bound = (
+            _dt.date.fromisoformat(_utc_day(max_end - 1)) + one_day
+        ).isoformat()
+        end_bound = max(end_bound, period_bound)
+    if e_str > end_bound:
         raise ValueError(
-            f"Invalid end_date: {e_str} (exclusive) is later than the day after the most recent {sensor_label} date over this AOI ({max_str})."
+            f"Invalid end_date: {e_str} (exclusive) is later than the end of the most recent "
+            f"{sensor_label} image period over this AOI ({end_bound})."
         )
 
 

@@ -229,7 +229,7 @@ def palsar2_scansar_composite(
     """Build a seasonal ScanSAR composite by reducing backscatter in linear power.
 
     Args:
-        collection: ScanSAR scenes in dB or linear power covering the full window.
+        collection: Output of ``get_palsar2_scansar`` (unit read from ``backscatter_unit``), covering the window from 1 ``start_month`` (of ``year - 1`` for a cross-year season).
         year: Calendar year of the end month, used as the composite label.
         months: Inclusive (start_month, end_month), which may cross the year end (e.g. (12, 2)).
         polarizations: Polarisation bands to composite (default ('HH', 'HV')); must be bands of ``collection``.
@@ -237,7 +237,7 @@ def palsar2_scansar_composite(
         linear: Keep the reduced backscatter in linear power (default False, output in dB).
 
     Returns:
-        Composite with polarisation bands (dB, or linear when ``linear``), ``lin_mean`` (degrees) and per-pixel ``scene_count`` (0 and backscatter masked where the window is empty). Properties: ``year``, ``start_month``, ``end_month``, ``reducer``, ``n_scenes``, ``backscatter_unit`` and ``system:time_start`` (window start).
+        Composite with polarisation bands (dB, or linear when ``linear``), ``lin_mean`` (degrees) and per-pixel ``scene_count`` (0 and backscatter masked where the window is empty; overlapping frames of one pass count twice at the seam). The first scene sets the default projection so ``reduceResolution`` works. Properties: ``year``, ``start_month``, ``end_month``, ``reducer``, ``n_scenes``, ``backscatter_unit`` and ``system:time_start`` (window start).
 
     Raises:
         ValueError: If ``months`` or ``polarizations`` is invalid, or ``reducer`` is unknown.

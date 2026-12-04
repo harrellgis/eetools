@@ -78,8 +78,8 @@ def get_gedi_l4a_monthly(
 ) -> ee.ImageCollection:
     """GEDI L4A footprint biomass (monthly 25 m rasters of shots), quality-masked.
 
-    Keeps shots with ``l4_quality_flag == 1`` and ``degrade_flag == 0``. Each
-    unmasked pixel is one shot. Record: 2019-03 to 2025-07 (GEDI V3 is not in EE).
+    Keeps shots with ``l4_quality_flag == 1`` and ``degrade_flag == 0``, one per pixel.
+    Images run 2019-04 to 2025-07; 2025 is much sparser (see the collection constant).
 
     Args:
         aoi: Area of interest as ee.Geometry.
@@ -112,8 +112,8 @@ def get_gedi_l2a_monthly(
 ) -> ee.ImageCollection:
     """GEDI L2A footprint relative heights (monthly 25 m rasters of shots), quality-masked.
 
-    Keeps shots with ``quality_flag == 1`` and ``degrade_flag == 0``. Each unmasked
-    pixel is one shot. Record: 2019-03 to 2025-07 (GEDI V3 is not in EE).
+    Keeps shots with ``quality_flag == 1`` and ``degrade_flag == 0``, one per pixel.
+    Images run 2019-04 to 2025-07; 2025 is much sparser (see the collection constant).
 
     Args:
         aoi: Area of interest as ee.Geometry.
@@ -149,8 +149,8 @@ def gedi_footprint_counts(
 ) -> ee.FeatureCollection:
     """Count valid GEDI shots per region and calendar year.
 
-    Count the masked first band per pixel each year (one shot per pixel per month).
-    Sum over each region unweighted on the native grid so each shot counts once.
+    Count shots per pixel each year, then sum unweighted per region on the native grid.
+    Counts depend on region size and track coverage, as shots lie along sparse tracks.
 
     Args:
         collection: Output of ``get_gedi_l4a_monthly`` / ``get_gedi_l2a_monthly`` (or any masked GEDI collection).

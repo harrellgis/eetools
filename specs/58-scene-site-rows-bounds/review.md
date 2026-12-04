@@ -9,7 +9,7 @@ Sources: codex review · simplifier · factory-check bloat
 
 Sensitivity: `sensitivity.py -- uv run pytest -q tests/test_zonal.py -m "not ee" -k reduces_only` → SENSITIVE.
 Factory-check bloat: no WARN lines.
-Live checks: pending (approved; commands in questions.md, script `/var/folders/lq/7zmylls52_x6kpcbwqd90t0h0000gn/T/compare58.py`).
+Live checks on a2dc078 (user-approved, orchestrator ran): synthetic `pytest tests/test_zonal.py -m ee -k scene_site` → 2 passed. Real S2 before/after (6 ~1 km squares across Kenyan S2 tiles, 20 days Mar 2023, NIRv, 10 m, EPSG:32737): main 32 rows, branch 32 rows, differences=0 (every column identical).
 
 Rounds: 1/2 · Final factory-check: RESULT: PASS (`--snapshots`, 1 snapshot file unchanged)
 Unresolved: none (live checks pending)

@@ -16,10 +16,6 @@ from eetools.constants import (
 )
 from eetools.sensors.sentinel import masking, preprocessing
 
-# --------------------------------------------------------------------------- #
-# Cloud-mask methods                                                          #
-# --------------------------------------------------------------------------- #
-
 
 def test_default_is_cloud_score_plus():
     assert S2_DEFAULT_CLOUD_MASK == "cloud_score_plus"
@@ -100,47 +96,43 @@ def test_get_s2_sr_collection_passes_s2cloudless():
     assert build.call_args.kwargs["cloud_mask"] == "s2cloudless"
 
 
-# --------------------------------------------------------------------------- #
-# Cloud-mask buffers                                                          #
-# --------------------------------------------------------------------------- #
+JOINS = [("cloud_score_plus", "get_s2_sr_cs_col"), ("s2cloudless", "get_s2_sr_cld_col")]
 
 
-@pytest.mark.parametrize(
-    "cloud_mask, join_name",
-    [
-        ("cloud_score_plus", "get_s2_sr_cs_col"),
-        ("s2cloudless", "get_s2_sr_cld_col"),
-    ],
-)
-@pytest.mark.parametrize("buffer_m", [0, 100])
-def test_build_buffers_cloud_mask(
-    cloud_mask: str, join_name: str, buffer_m: float
-) -> None:
-    with (
-        patch.object(masking, join_name) as join,
-        patch.object(masking, "ee") as mock_ee,
-    ):
+def _build_callbacks(cloud_mask: str, join_name: str, buffer_m: float) -> list:
+    with patch.object(masking, join_name) as join:
         collection = join.return_value
         collection.map.return_value = collection
         masking.build_cloudfree_s2sr_col(
             "AOI", "S", "E", cloud_mask=cloud_mask, cloud_buffer_m=buffer_m
         )
-        callbacks = [call.args[0] for call in collection.map.call_args_list]
-        assert callbacks[-1] is masking.apply_cld_shdw_mask
-        if buffer_m == 0:
-            assert len(callbacks) == 2
-        else:
-            assert len(callbacks) == 3
-            image = Mock()
-            assert callbacks[1](image) is mock_ee.Image.return_value
-            image.select.assert_called_once_with("cloudmask")
-            image.select.return_value.focalMax.assert_called_once_with(
-                buffer_m, units="meters"
-            )
-            image.addBands.assert_called_once_with(
-                image.select.return_value.focalMax.return_value, overwrite=True
-            )
-            mock_ee.Image.assert_called_once_with(image.addBands.return_value)
+    return [call.args[0] for call in collection.map.call_args_list]
+
+
+@pytest.mark.parametrize("cloud_mask, join_name", JOINS)
+def test_build_zero_buffer_adds_no_step(cloud_mask: str, join_name: str) -> None:
+    callbacks = _build_callbacks(cloud_mask, join_name, 0)
+    assert len(callbacks) == 2
+    assert callbacks[-1] is masking.apply_cld_shdw_mask
+
+
+@pytest.mark.parametrize("cloud_mask, join_name", JOINS)
+def test_build_buffers_cloud_mask(cloud_mask: str, join_name: str) -> None:
+    callbacks = _build_callbacks(cloud_mask, join_name, 100)
+    assert len(callbacks) == 3
+    assert callbacks[-1] is masking.apply_cld_shdw_mask
+    image = Mock()
+    with patch.object(masking, "ee") as mock_ee:
+        assert callbacks[1](image) is mock_ee.Image.return_value
+    cloudmask = image.select.return_value
+    image.select.assert_called_once_with("cloudmask")
+    cloudmask.focalMax.assert_called_once_with(100, units="meters")
+    cloudmask.focalMax.return_value.updateMask.assert_called_once_with(
+        cloudmask.mask.return_value
+    )
+    image.addBands.assert_called_once_with(
+        cloudmask.focalMax.return_value.updateMask.return_value, overwrite=True
+    )
 
 
 @pytest.mark.parametrize("cloud_mask", S2_CLOUD_MASK_METHODS)
@@ -201,9 +193,24 @@ def test_buffer_cloud_mask_dilates_across_meridian() -> None:
         assert value == expected
 
 
-# --------------------------------------------------------------------------- #
-# Water-mask buffer                                                           #
-# --------------------------------------------------------------------------- #
+@pytest.mark.ee
+@pytest.mark.usefixtures("ee_session")
+def test_buffer_cloud_mask_keeps_missing_scores_masked() -> None:
+    longitude = ee.Image.pixelLonLat().select("longitude")
+    missing = longitude.gte(36.8).And(longitude.lt(36.8002))
+    cloudmask = ee.Image.constant(0).rename("cloudmask").updateMask(missing.Not())
+    buffered = masking.buffer_cloud_mask(cloudmask, 100)
+
+    value = (
+        buffered.reduceRegion(
+            reducer=ee.Reducer.first(),
+            geometry=ee.Geometry.Point([36.8001, -3.4]),
+            scale=10,
+        )
+        .get("cloudmask")
+        .getInfo()
+    )
+    assert value is None
 
 
 @pytest.mark.parametrize("water_buffer_m", [0, 30])

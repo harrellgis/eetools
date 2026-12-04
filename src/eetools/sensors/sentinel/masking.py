@@ -80,13 +80,14 @@ def validate_s2_cloud_mask_args(
         cloud_mask: Pixel cloud-mask method, 'cloud_score_plus' or 's2cloudless'.
         cs_band: Cloud Score+ band ('cs' or 'cs_cdf'), ignored for s2cloudless.
         cs_threshold: Cloud Score+ clear threshold in [0, 1], ignored for s2cloudless.
-        cloud_buffer_m: Nonnegative cloud-mask dilation radius in metres (default 0).
+        cloud_buffer_m: Cloud-mask dilation radius in metres (default 0, off).
 
     Returns:
         None.
 
     Raises:
-        ValueError: If the masking method, Cloud Score+ options or buffer is invalid.
+        ValueError: If ``cloud_mask`` or ``cs_band`` is unknown, ``cs_threshold``
+            is outside [0, 1], or ``cloud_buffer_m`` is negative.
     """
     if cloud_mask not in S2_CLOUD_MASK_METHODS:
         raise ValueError(
@@ -286,7 +287,8 @@ def buffer_cloud_mask(image: ee.Image, buffer_m: float) -> ee.Image:
     Returns:
         The image with its cloudmask band replaced by the dilated mask.
     """
-    buffered = image.select("cloudmask").focalMax(buffer_m, units="meters")
+    cloudmask = image.select("cloudmask")
+    buffered = cloudmask.focalMax(buffer_m, units="meters").updateMask(cloudmask.mask())
     return ee.Image(image.addBands(buffered, overwrite=True))
 
 

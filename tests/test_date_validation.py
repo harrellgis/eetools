@@ -37,7 +37,7 @@ def test_validate_collection_date_range_start_on_newest_image(
     first_day: int, start_offset_ms: int
 ) -> None:
     extent = {
-        "n": 2,
+        "n": 1 if first_day == 40 else 2,
         "min": first_day * DAY_MS,
         "max": 40 * DAY_MS,
         "start": 40 * DAY_MS + start_offset_ms,

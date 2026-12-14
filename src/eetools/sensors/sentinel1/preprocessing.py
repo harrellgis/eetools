@@ -1,12 +1,14 @@
 import ee
 
 from eetools.constants import (
+    S1_ANGLE_BAND,
     S1_DEFAULT_INSTRUMENT_MODE,
     S1_DEFAULT_ORBIT_PASS,
     S1_DEFAULT_POLARIZATIONS,
     S1_GRD_COLLECTION,
 )
 from eetools.sensors.sentinel1.masking import apply_speckle_filter, mask_edges
+from eetools.sensors.sentinel1.terrain import normalize_terrain
 from eetools.utils import validate_collection_date_range
 
 
@@ -42,6 +44,7 @@ def get_s1_grd_collection(
     orbit_pass: str | None = S1_DEFAULT_ORBIT_PASS,
     apply_edge_masking: bool = True,
     apply_speckle_filtering: bool = True,
+    apply_terrain_normalization: bool = False,
 ) -> ee.ImageCollection:
     """Build a filtered COPERNICUS/S1_GRD backscatter collection.
     Keep a single orbit pass for consistent look geometry across a time series.
@@ -56,6 +59,8 @@ def get_s1_grd_collection(
         orbit_pass: 'ASCENDING' or 'DESCENDING' (default); None disables orbit filtering.
         apply_edge_masking: True (default) masks low-backscatter scene edges.
         apply_speckle_filtering: True (default) applies a focal-median filter.
+        apply_terrain_normalization: True corrects slope effects and returns gamma0 instead of sigma0 (see
+            ``terrain.normalize_terrain`` for its limits); default False.
 
     Returns:
         Requested backscatter bands in dB without spectral indices, with edge masking and speckle filtering per the flags.
@@ -78,6 +83,20 @@ def get_s1_grd_collection(
     col = col.filter(ee.Filter.eq("instrumentMode", instrument_mode))
     if orbit_pass is not None:
         col = col.filter(ee.Filter.eq("orbitProperties_pass", orbit_pass))
+
+    if apply_terrain_normalization:
+
+        def _filter_and_normalize(image: ee.Image) -> ee.Image:
+            source = image.select([*pols, S1_ANGLE_BAND])
+            filtered = source.select(pols)
+            if apply_edge_masking:
+                filtered = mask_edges(filtered)
+            if apply_speckle_filtering:
+                filtered = apply_speckle_filter(filtered)
+            # Back onto the source: the speckle filter drops the scene footprint.
+            return normalize_terrain(source.addBands(filtered, None, True))
+
+        return col.map(_filter_and_normalize)
 
     col = col.select(pols)
 

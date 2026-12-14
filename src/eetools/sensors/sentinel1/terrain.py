@@ -24,8 +24,9 @@ def _terrain_correction_db(
     )
     elevation_angle = theta_rad.multiply(-1).add(math.pi / 2)
     ratio = elevation_angle.tan().divide(elevation_angle.add(range_slope).tan())
-    visible = range_slope.lt(theta_rad).And(
-        range_slope.gt(elevation_angle.multiply(-1))
+    # The tolerance masks pixels exactly on a limit, which rounding can let through.
+    visible = range_slope.lt(theta_rad.subtract(1e-6)).And(
+        range_slope.gt(elevation_angle.multiply(-1).add(1e-6))
     )
     return linear_to_db(ratio.divide(theta_rad.cos()).updateMask(visible))
 
@@ -33,8 +34,9 @@ def _terrain_correction_db(
 def normalize_terrain(image: ee.Image) -> ee.Image:
     """Correct Sentinel-1 backscatter for slope and mask layover and shadow.
 
-    Never mix the gamma0 output with sigma0, or ascending with descending passes. The correction is partial, and
-    unreliable near the layover and shadow limits: facing slopes come out too low, slopes facing away too high.
+    Never mix the gamma0 output with sigma0, or ascending with descending passes. The correction is partial. It is
+    unreliable near the layover and shadow limits, which depend on the incidence angle: facing slopes come out too
+    low, slopes facing away too high.
 
     Args:
         image: Sentinel-1 GRD scene with sigma0 bands in dB, the ``angle`` band and its original footprint.
@@ -57,5 +59,5 @@ def normalize_terrain(image: ee.Image) -> ee.Image:
         ee.Image.constant(azimuth),
     )
     bands = image.bandNames().remove(S1_ANGLE_BAND)
-    corrected = image.select(bands).add(correction)
+    corrected = image.select(bands).add(correction).toFloat()
     return image.addBands(corrected, None, True).select(bands)

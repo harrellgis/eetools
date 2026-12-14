@@ -1,5 +1,6 @@
 """Test Sentinel-1 radiometric terrain normalisation."""
 
+from typing import cast
 from unittest.mock import Mock, patch
 
 import pytest
@@ -67,8 +68,19 @@ def test_terrain_runs_last_on_the_source_scene(use_edges, use_speckle):
         (15, 193, 1.095),
         (45, 103, None),
         (55, 283, None),
+        (39, 103, None),
+        (51, 283, None),
     ],
-    ids=["flat", "facing", "away", "side-on", "layover", "shadow"],
+    ids=[
+        "flat",
+        "facing",
+        "away",
+        "side-on",
+        "layover",
+        "shadow",
+        "layover-limit",
+        "shadow-limit",
+    ],
 )
 def test_terrain_correction_matches_paper(
     ee_session, first_value, slope, aspect, expected
@@ -89,6 +101,7 @@ def test_terrain_correction_matches_paper(
 @pytest.mark.parametrize("orbit_pass", ["ASCENDING", "DESCENDING"])
 def test_terrain_reduces_slope_effect_at_innsbruck(ee_session, orbit_pass):
     from eetools.sensors.dem.preprocessing import get_terrain
+    from eetools.sensors.sentinel1.timescan import build_s1_timescan
 
     ee = ee_session
     box = ee.Geometry.Point([11.40, 47.27]).buffer(10_000).bounds()
@@ -118,23 +131,30 @@ def test_terrain_reduces_slope_effect_at_innsbruck(ee_session, orbit_pass):
     steep = slope.gte(10).And(slope.lte(30)).And(vv_before.mask()).And(vv_after.mask())
     east = steep.And(aspect.gte(45)).And(aspect.lte(135))
     west = steep.And(aspect.gte(225)).And(aspect.lte(315))
-    flat_kept = vv_after.mask().updateMask(slope.lt(5).And(vv_before.mask()))
+    flat_kept = (
+        vv_after.mask().unmask(0, False).updateMask(slope.lt(5).And(vv_before.mask()))
+    )
     stats = ee.Image.cat(
         vv_before.updateMask(east).rename("east_before"),
         vv_before.updateMask(west).rename("west_before"),
         vv_after.updateMask(east).rename("east_after"),
         vv_after.updateMask(west).rename("west_after"),
         flat_kept.rename("flat_kept"),
+        build_s1_timescan(ee.ImageCollection([after])).select("VV_mean"),
     ).reduceRegion(
         ee.Reducer.mean(), box, scale=30, crs="EPSG:32632", tileScale=4, maxPixels=1e7
     )
-    out = ee.Dictionary(
-        {
-            "bands": after.bandNames(),
-            "time": after.get("system:time_start"),
-            "stats": stats,
-        }
-    ).getInfo()
+    # Never None: the dictionary is built here.
+    out = cast(
+        dict,
+        ee.Dictionary(
+            {
+                "bands": after.bandNames(),
+                "time": after.get("system:time_start"),
+                "stats": stats,
+            }
+        ).getInfo(),
+    )
 
     print(orbit_pass, out)
     assert out["bands"] == ["VV", "VH"]
@@ -144,3 +164,4 @@ def test_terrain_reduces_slope_effect_at_innsbruck(ee_session, orbit_pass):
     gap_after = abs(stats["east_after"] - stats["west_after"])
     assert gap_after <= gap_before / 2
     assert stats["flat_kept"] >= 0.99
+    assert stats["VV_mean"] is not None

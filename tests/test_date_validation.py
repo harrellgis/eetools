@@ -31,6 +31,28 @@ def test_validate_collection_date_range_start_on_first_image_day(
                 utils.validate_collection_date_range("C", "AOI", start, end)
 
 
+@pytest.mark.parametrize("first_day", [10, 40], ids=["last-image", "single-image"])
+@pytest.mark.parametrize("start_offset_ms", [0, 1])
+def test_validate_collection_date_range_start_on_newest_image(
+    first_day: int, start_offset_ms: int
+) -> None:
+    extent = {
+        "n": 2,
+        "min": first_day * DAY_MS,
+        "max": 40 * DAY_MS,
+        "start": 40 * DAY_MS + start_offset_ms,
+        "end": 41 * DAY_MS,
+    }
+    start = SimpleNamespace(millis=lambda: extent["start"])
+    end = SimpleNamespace(millis=lambda: extent["end"])
+    with patch.object(utils, "_collection_extent", return_value=extent):
+        if start_offset_ms == 0:
+            utils.validate_collection_date_range("C", "AOI", start, end)
+        else:
+            with pytest.raises(ValueError, match="is after the most recent"):
+                utils.validate_collection_date_range("C", "AOI", start, end)
+
+
 @pytest.mark.parametrize("end_day", [41, 42])
 def test_validate_collection_date_range_end_is_exclusive(end_day: int) -> None:
     extent = {

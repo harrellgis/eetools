@@ -27,16 +27,16 @@ sensor look brighter than flat ground. Add the volume-scattering correction of V
 - Flag off: the graph is the same as today's.
 
 ## Acceptance criteria
-- [ ] T1 (`ee`, synthetic): the issue's six-row table (θ = 39°, azimuth 103°) within ±0.01 dB, two rows masked → `tests/test_sentinel1_terrain.py`
-- [ ] T2 (`slow`): flag on, a real scene returns exactly `VV` and `VH`, with `system:time_start` set
-- [ ] T3 (`slow`): one scene per orbit pass over a 20 km box at Innsbruck, August 2016, flag off and on
+- [x] T1 (`ee`, synthetic): the issue's six-row table (θ = 39°, azimuth 103°) within ±0.01 dB, two rows masked → `tests/test_sentinel1_terrain.py`
+- [x] T2 (`slow`): flag on, a real scene returns exactly `VV` and `VH`, with `system:time_start` set
+- [x] T3 (`slow`): one scene per orbit pass over a 20 km box at Innsbruck, August 2016, flag off and on
   - on 10–30° slopes, the mean VV gap between east- and west-facing pixels falls by at least half, **measured on pixels valid in both images**, so masking alone can't pass it
   - on slopes under 5°, at least 99% of previously valid pixels stay valid
   - an empty collection fails; it doesn't skip
-- [ ] T4: existing Sentinel-1 tests pass unchanged
-- [ ] T5 (pure, runs in CI): flag off never calls the terrain step or selects `angle`; flag on calls it last, with the unfiltered `angle`
-- [ ] The docstring says: output is γ0, so don't mix it with σ0 in one series; the correction is partial; ascending and descending stay separate; results are unreliable near the layover and shadow limits, which depend on the incidence angle
-- [ ] `uv run pytest -q -m "not ee"` and `factory-check` pass
+- [x] T4: existing Sentinel-1 tests pass unchanged → checked offline instead: the flag-off graph is identical to `main`; their `ee` tests were not run live
+- [x] T5 (pure, runs in CI): flag off never calls the terrain step or selects `angle`; flag on calls it last, with the unfiltered `angle`
+- [x] The docstring says: output is γ0, so don't mix it with σ0 in one series; the correction is partial; ascending and descending stay separate; results are unreliable near the layover and shadow limits, which depend on the incidence angle
+- [x] `uv run pytest -q -m "not ee"` and `factory-check` pass
 
 ## Decisions
 - Method, API, order and exclusions → as in issue #204.

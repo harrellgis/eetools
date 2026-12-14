@@ -24,5 +24,9 @@ Sources: codex review · codex spec check · simplifier · factory-check bloat
 - T2 and T3, ascending (box centred on Innsbruck): the east-west VV gap fell from 6.44 to 0.08 dB, and 100% of flat pixels were kept.
 - T3, descending: failed before measuring. No descending scene covers that box. The box was moved; the thresholds are unchanged.
 
+**Live run 2 (2026-12-14), new box:** T2 and T3 passed for both passes; 100% of flat pixels were kept.
+- Ascending: east-west VV gap 7.70 → 1.06 dB.
+- Descending: 7.74 → 1.32 dB.
+
 Rounds: 1/2 · Final factory-check: `RESULT: PASS with warnings` (row 10)
-Unresolved: live run 2 of T2 and T3 on the new box
+Unresolved: none

@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `get_s1_grd_collection(..., apply_terrain_normalization=True)` and `sentinel1.terrain.normalize_terrain` correct Sentinel-1 backscatter for slope with the volume model of Vollrath et al. (2020), mask layover and shadow, and return gamma0 in dB. Default False leaves output unchanged (#204).
+
 ## [0.32.0] - 2026-12-04
 
 ### Added

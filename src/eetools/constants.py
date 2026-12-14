@@ -473,6 +473,7 @@ S1_GRD_COLLECTION = "COPERNICUS/S1_GRD"
 # Common IW land configuration: dual cross-pol VV+VH. Cross-pol (VH) is the most
 # informative for vegetation/water discrimination.
 S1_DEFAULT_POLARIZATIONS = ["VV", "VH"]
+S1_ANGLE_BAND = "angle"  # incidence angle to the ellipsoid, degrees
 S1_DEFAULT_INSTRUMENT_MODE = "IW"  # Interferometric Wide — the standard land mode
 # ASCENDING and DESCENDING look geometries differ and must never be mixed in a
 # time series; the builder pins one pass (override per analysis).

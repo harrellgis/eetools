@@ -1,0 +1,168 @@
+"""Test Sentinel-1 radiometric terrain normalisation."""
+
+from typing import cast
+from unittest.mock import Mock, patch
+
+import pytest
+
+from eetools.constants import S1_ANGLE_BAND, S1_GRD_COLLECTION
+from eetools.sensors.sentinel1 import preprocessing
+
+
+def _build(**kwargs):
+    """Build a collection on mocks; return it with the mocked steps."""
+    with (
+        patch.object(preprocessing, "ee") as ee,
+        patch.object(preprocessing, "validate_s1_grd_date_range"),
+        patch.object(preprocessing, "mask_edges") as edges,
+        patch.object(preprocessing, "apply_speckle_filter") as speckle,
+        patch.object(preprocessing, "normalize_terrain") as normalize,
+    ):
+        col = ee.ImageCollection.return_value
+        col.filterBounds.return_value = col.filterDate.return_value = col
+        col.filter.return_value = col.select.return_value = col.map.return_value = col
+        preprocessing.get_s1_grd_collection("AOI", "S", "E", **kwargs)
+        image = Mock()
+        if kwargs.get("apply_terrain_normalization"):
+            result = col.map.call_args.args[0](image)
+            assert result is normalize.return_value
+    return col, image, edges, speckle, normalize
+
+
+def test_terrain_is_off_by_default():
+    col, _, edges, speckle, normalize = _build()
+    col.select.assert_called_once_with(["VV", "VH"])
+    assert [call.args[0] for call in col.map.call_args_list] == [edges, speckle]
+    normalize.assert_not_called()
+
+
+@pytest.mark.parametrize("use_edges", [True, False])
+@pytest.mark.parametrize("use_speckle", [True, False])
+def test_terrain_runs_last_on_the_source_scene(use_edges, use_speckle):
+    _, image, edges, speckle, normalize = _build(
+        apply_terrain_normalization=True,
+        apply_edge_masking=use_edges,
+        apply_speckle_filtering=use_speckle,
+    )
+    image.select.assert_called_once_with(["VV", "VH", S1_ANGLE_BAND])
+    source = image.select.return_value
+    source.select.assert_called_once_with(["VV", "VH"])
+    expected = source.select.return_value
+    for step, used in ((edges, use_edges), (speckle, use_speckle)):
+        if used:
+            step.assert_called_once_with(expected)
+            expected = step.return_value
+        else:
+            step.assert_not_called()
+    source.addBands.assert_called_once_with(expected, None, True)
+    normalize.assert_called_once_with(source.addBands.return_value)
+
+
+@pytest.mark.ee
+@pytest.mark.parametrize(
+    "slope, aspect, expected",
+    [
+        (0, 0, 1.095),
+        (15, 103, -1.503),
+        (15, 283, 3.399),
+        (15, 193, 1.095),
+        (45, 103, None),
+        (55, 283, None),
+        (39, 103, None),
+        (51, 283, None),
+    ],
+    ids=[
+        "flat",
+        "facing",
+        "away",
+        "side-on",
+        "layover",
+        "shadow",
+        "layover-limit",
+        "shadow-limit",
+    ],
+)
+def test_terrain_correction_matches_paper(
+    ee_session, first_value, slope, aspect, expected
+):
+    from eetools.sensors.sentinel1.terrain import _terrain_correction_db
+
+    theta, slope, aspect, azimuth = (
+        ee_session.Image.constant(v).toDouble().rename(S1_ANGLE_BAND)
+        for v in (39, slope, aspect, 103)
+    )
+    correction = _terrain_correction_db(theta, slope, aspect, azimuth)
+    value = first_value(correction, S1_ANGLE_BAND)
+    assert value == (None if expected is None else pytest.approx(expected, abs=0.01))
+
+
+@pytest.mark.ee
+@pytest.mark.slow
+@pytest.mark.parametrize("orbit_pass", ["ASCENDING", "DESCENDING"])
+def test_terrain_reduces_slope_effect_at_innsbruck(ee_session, orbit_pass):
+    from eetools.sensors.dem.preprocessing import get_terrain
+    from eetools.sensors.sentinel1.timescan import build_s1_timescan
+
+    ee = ee_session
+    # North of Innsbruck: single scenes of both passes cover the whole box.
+    box = ee.Geometry.Point([11.45, 47.35]).buffer(10_000).bounds()
+    raw = (
+        ee.ImageCollection(S1_GRD_COLLECTION)
+        .filterDate("2016-08-01", "2016-09-01")
+        .filter(ee.Filter.contains(".geo", box))
+        .filter(ee.Filter.eq("instrumentMode", "IW"))
+        .filter(ee.Filter.eq("orbitProperties_pass", orbit_pass))
+        .filter(ee.Filter.listContains("transmitterReceiverPolarisation", "VH"))
+    )
+    start = ee.Date(raw.first().get("system:time_start"))
+    before, after = (
+        preprocessing.get_s1_grd_collection(
+            box,
+            start,
+            start.advance(1, "second"),
+            orbit_pass=orbit_pass,
+            apply_terrain_normalization=flag,
+        ).first()
+        for flag in (False, True)
+    )
+
+    terrain = get_terrain(add_elevation=False)
+    slope, aspect = terrain.select("slope"), terrain.select("aspect")
+    vv_before, vv_after = before.select("VV"), after.select("VV")
+    steep = slope.gte(10).And(slope.lte(30)).And(vv_before.mask()).And(vv_after.mask())
+    east = steep.And(aspect.gte(45)).And(aspect.lte(135))
+    west = steep.And(aspect.gte(225)).And(aspect.lte(315))
+    flat_kept = (
+        vv_after.mask().unmask(0, False).updateMask(slope.lt(5).And(vv_before.mask()))
+    )
+    stats = ee.Image.cat(
+        vv_before.updateMask(east).rename("east_before"),
+        vv_before.updateMask(west).rename("west_before"),
+        vv_after.updateMask(east).rename("east_after"),
+        vv_after.updateMask(west).rename("west_after"),
+        flat_kept.rename("flat_kept"),
+        build_s1_timescan(ee.ImageCollection([after])).select("VV_mean"),
+    ).reduceRegion(
+        ee.Reducer.mean(), box, scale=30, crs="EPSG:32632", tileScale=4, maxPixels=1e7
+    )
+    # Never None: the dictionary is built here.
+    out = cast(
+        dict,
+        ee.Dictionary(
+            {
+                "bands": after.bandNames(),
+                "time": after.get("system:time_start"),
+                "stats": stats,
+            }
+        ).getInfo(),
+    )
+
+    print(orbit_pass, out)
+    assert out["bands"] == ["VV", "VH"]
+    assert out["time"] is not None
+    stats = out["stats"]
+    gap_before = abs(stats["east_before"] - stats["west_before"])
+    gap_after = abs(stats["east_after"] - stats["west_after"])
+    assert gap_after <= gap_before / 2
+    assert stats["flat_kept"] >= 0.99
+    assert stats["VV_mean"] is not None

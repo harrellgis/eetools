@@ -104,7 +104,8 @@ def test_terrain_reduces_slope_effect_at_innsbruck(ee_session, orbit_pass):
     from eetools.sensors.sentinel1.timescan import build_s1_timescan
 
     ee = ee_session
-    box = ee.Geometry.Point([11.40, 47.27]).buffer(10_000).bounds()
+    # North of Innsbruck: single scenes of both passes cover the whole box.
+    box = ee.Geometry.Point([11.45, 47.35]).buffer(10_000).bounds()
     raw = (
         ee.ImageCollection(S1_GRD_COLLECTION)
         .filterDate("2016-08-01", "2016-09-01")

@@ -41,4 +41,5 @@ sensor look brighter than flat ground. Add the volume-scattering correction of V
 ## Decisions
 - Method, API, order and exclusions → as in issue #204.
 - "Facing slopes above about 35° come out too low" → reworded. The limit moves with the incidence angle: a 25° facing slope gets −7.6 dB at θ = 30° and −2.9 dB at θ = 45°. Away slopes are over-brightened too (+9 dB at 40°, θ = 39°).
+- T3 box → centred at 47.35° N, 11.45° E, about 10 km north-northeast of Innsbruck. No descending scene in August 2016 covers a 20 km box centred on the city (ASF catalogue).
 - Live Earth Engine → T1–T3 run once after the build, only with the user's yes.

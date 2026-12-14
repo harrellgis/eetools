@@ -13,3 +13,16 @@ Sources: codex review · codex spec check · simplifier · factory-check bloat
 | 7 | codex review + codex spec | `terrain.py:55` | `slope` and `aspect` are literals | low | skip | `ee.Terrain` output names; `dem/preprocessing.py` and `workflows.py` use the same literals |
 | 8 | simplifier | `test_sentinel1_terrain.py:140` | T2 has no test of its own | low | skip | Shares T3's scene to save Earth Engine calls |
 | 9 | simplifier | `terrain.py:24` | `-elevation_angle` computed twice | low | skip-silent | Harmless |
+| 10 | factory-check | `terrain.py:35` | Docstring prose is 4 lines (max 3) | high | skip | The spec requires these caveats |
+
+**Tests can fail:** `sensitivity.py` on the pure tests printed SENSITIVE.
+
+**Default path (T4):** with the option off, the serialised Earth Engine graph is identical to `main` for five argument sets (compared offline). The existing Sentinel-1 `ee` tests were not run live.
+
+**Live run 1 (2026-12-14):** 9 of 10 passed.
+- T1: all 8 formula cases passed.
+- T2 and T3, ascending (box centred on Innsbruck): the east-west VV gap fell from 6.44 to 0.08 dB, and 100% of flat pixels were kept.
+- T3, descending: failed before measuring. No descending scene covers that box. The box was moved; the thresholds are unchanged.
+
+Rounds: 1/2 · Final factory-check: `RESULT: PASS with warnings` (row 10)
+Unresolved: live run 2 of T2 and T3 on the new box

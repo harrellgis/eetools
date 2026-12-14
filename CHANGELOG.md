@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Date validation accepts a window that starts exactly at the newest image, such as the last image of a daily or monthly product stamped at 00:00 UTC, or the only image over an area (#200).
+
 ## [0.33.0] - 2026-12-14
 
 ### Added

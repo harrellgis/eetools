@@ -212,9 +212,9 @@ def validate_collection_date_range(
         raise ValueError(
             f"Invalid date range: start_date ({s_str}) must be earlier than end_date ({e_str})."
         )
-    if s_ms >= max_ts:
+    if s_ms > max_ts:
         raise ValueError(
-            f"Invalid start_date: {s_str} is on/after the most recent {sensor_label} date over this AOI ({max_str})."
+            f"Invalid start_date: {s_str} is after the most recent {sensor_label} date over this AOI ({max_str})."
         )
     if e_ms <= min_ts:
         raise ValueError(

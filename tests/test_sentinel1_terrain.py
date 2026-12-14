@@ -4,7 +4,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from eetools.constants import S1_ANGLE_BAND
+from eetools.constants import S1_ANGLE_BAND, S1_GRD_COLLECTION
 from eetools.sensors.sentinel1 import preprocessing
 
 
@@ -82,3 +82,65 @@ def test_terrain_correction_matches_paper(
     correction = _terrain_correction_db(theta, slope, aspect, azimuth)
     value = first_value(correction, S1_ANGLE_BAND)
     assert value == (None if expected is None else pytest.approx(expected, abs=0.01))
+
+
+@pytest.mark.ee
+@pytest.mark.slow
+@pytest.mark.parametrize("orbit_pass", ["ASCENDING", "DESCENDING"])
+def test_terrain_reduces_slope_effect_at_innsbruck(ee_session, orbit_pass):
+    from eetools.sensors.dem.preprocessing import get_terrain
+
+    ee = ee_session
+    box = ee.Geometry.Point([11.40, 47.27]).buffer(10_000).bounds()
+    raw = (
+        ee.ImageCollection(S1_GRD_COLLECTION)
+        .filterDate("2016-08-01", "2016-09-01")
+        .filter(ee.Filter.contains(".geo", box))
+        .filter(ee.Filter.eq("instrumentMode", "IW"))
+        .filter(ee.Filter.eq("orbitProperties_pass", orbit_pass))
+        .filter(ee.Filter.listContains("transmitterReceiverPolarisation", "VH"))
+    )
+    start = ee.Date(raw.first().get("system:time_start"))
+    before, after = (
+        preprocessing.get_s1_grd_collection(
+            box,
+            start,
+            start.advance(1, "second"),
+            orbit_pass=orbit_pass,
+            apply_terrain_normalization=flag,
+        ).first()
+        for flag in (False, True)
+    )
+
+    terrain = get_terrain(add_elevation=False)
+    slope, aspect = terrain.select("slope"), terrain.select("aspect")
+    vv_before, vv_after = before.select("VV"), after.select("VV")
+    steep = slope.gte(10).And(slope.lte(30)).And(vv_before.mask()).And(vv_after.mask())
+    east = steep.And(aspect.gte(45)).And(aspect.lte(135))
+    west = steep.And(aspect.gte(225)).And(aspect.lte(315))
+    flat_kept = vv_after.mask().updateMask(slope.lt(5).And(vv_before.mask()))
+    stats = ee.Image.cat(
+        vv_before.updateMask(east).rename("east_before"),
+        vv_before.updateMask(west).rename("west_before"),
+        vv_after.updateMask(east).rename("east_after"),
+        vv_after.updateMask(west).rename("west_after"),
+        flat_kept.rename("flat_kept"),
+    ).reduceRegion(
+        ee.Reducer.mean(), box, scale=30, crs="EPSG:32632", tileScale=4, maxPixels=1e7
+    )
+    out = ee.Dictionary(
+        {
+            "bands": after.bandNames(),
+            "time": after.get("system:time_start"),
+            "stats": stats,
+        }
+    ).getInfo()
+
+    print(orbit_pass, out)
+    assert out["bands"] == ["VV", "VH"]
+    assert out["time"] is not None
+    stats = out["stats"]
+    gap_before = abs(stats["east_before"] - stats["west_before"])
+    gap_after = abs(stats["east_after"] - stats["west_after"])
+    assert gap_after <= gap_before / 2
+    assert stats["flat_kept"] >= 0.99

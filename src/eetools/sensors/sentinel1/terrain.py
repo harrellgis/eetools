@@ -33,10 +33,8 @@ def _terrain_correction_db(
 def normalize_terrain(image: ee.Image) -> ee.Image:
     """Correct Sentinel-1 backscatter for slope and mask layover and shadow.
 
-    The output is gamma0, so never mix it with sigma0 in one series, and keep ascending and descending passes
-    separate. The correction is partial: about 0.5-2 dB of slope-direction effect remained in the paper's scene.
-    Values are unreliable near the layover and shadow limits, which move with the incidence angle: facing slopes
-    come out too low and slopes facing away too high.
+    Never mix the gamma0 output with sigma0, or ascending with descending passes. The correction is partial, and
+    unreliable near the layover and shadow limits: facing slopes come out too low, slopes facing away too high.
 
     Args:
         image: Sentinel-1 GRD scene with sigma0 bands in dB, the ``angle`` band and its original footprint.

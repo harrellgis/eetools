@@ -171,6 +171,7 @@ def test_terrain_correction_matches_paper(
 @pytest.mark.parametrize("orbit_pass", ["ASCENDING", "DESCENDING"])
 def test_terrain_reduces_slope_effect_at_innsbruck(ee_session, orbit_pass):
     from eetools.sensors.dem.preprocessing import get_terrain
+    from eetools.sensors.sentinel1.terrain import _sensor_azimuth
     from eetools.sensors.sentinel1.timescan import build_s1_timescan
 
     ee = ee_session
@@ -202,6 +203,10 @@ def test_terrain_reduces_slope_effect_at_innsbruck(ee_session, orbit_pass):
     steep = slope.gte(10).And(slope.lte(30)).And(vv_before.mask()).And(vv_after.mask())
     east = steep.And(aspect.gte(45)).And(aspect.lte(135))
     west = steep.And(aspect.gte(225)).And(aspect.lte(315))
+    azimuth = _sensor_azimuth(raw.first())
+    relative = aspect.subtract(azimuth).add(540).mod(360).subtract(180)
+    side_a = steep.And(relative.subtract(90).abs().lte(30))
+    side_b = steep.And(relative.add(90).abs().lte(30))
     flat_kept = (
         vv_after.mask().unmask(0, False).updateMask(slope.lt(5).And(vv_before.mask()))
     )
@@ -210,6 +215,10 @@ def test_terrain_reduces_slope_effect_at_innsbruck(ee_session, orbit_pass):
         vv_before.updateMask(west).rename("west_before"),
         vv_after.updateMask(east).rename("east_after"),
         vv_after.updateMask(west).rename("west_after"),
+        vv_before.updateMask(side_a).rename("side_a_before"),
+        vv_before.updateMask(side_b).rename("side_b_before"),
+        vv_after.updateMask(side_a).rename("side_a_after"),
+        vv_after.updateMask(side_b).rename("side_b_after"),
         flat_kept.rename("flat_kept"),
         build_s1_timescan(ee.ImageCollection([after])).select("VV_mean"),
     ).reduceRegion(
@@ -234,5 +243,8 @@ def test_terrain_reduces_slope_effect_at_innsbruck(ee_session, orbit_pass):
     gap_before = abs(stats["east_before"] - stats["west_before"])
     gap_after = abs(stats["east_after"] - stats["west_after"])
     assert gap_after <= gap_before / 2
+    side_gap_before = abs(stats["side_a_before"] - stats["side_b_before"])
+    side_gap_after = abs(stats["side_a_after"] - stats["side_b_after"])
+    assert side_gap_after <= side_gap_before + 0.2
     assert stats["flat_kept"] >= 0.99
     assert stats["VV_mean"] is not None

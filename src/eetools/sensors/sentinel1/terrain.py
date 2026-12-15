@@ -40,9 +40,8 @@ def _sensor_azimuth(image: ee.Image) -> ee.Number:
 def normalize_terrain(image: ee.Image, elevation: ee.Image | None = None) -> ee.Image:
     """Correct Sentinel-1 backscatter for slope and mask layover and shadow.
 
-    Never mix the gamma0 output with sigma0, or ascending with descending passes. The correction is partial. It is
-    unreliable near the layover and shadow limits, which depend on the incidence angle: facing slopes come out too
-    low, slopes facing away too high.
+    Never mix gamma0 with sigma0, or ascending with descending passes. The correction is partial and unreliable
+    near the layover and shadow limits, which move with the incidence angle (facing slopes too low, away too high).
 
     Args:
         image: GRD scene with sigma0 in dB, the ``angle`` band and ``platformHeading``.

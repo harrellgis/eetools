@@ -98,7 +98,7 @@ def get_s1_grd_collection(
                 filtered = mask_edges(filtered)
             if apply_speckle_filtering:
                 filtered = apply_speckle_filter(filtered)
-            # Back onto the source: the speckle filter drops the scene footprint.
+            # Back onto the source: the speckle filter drops the properties, platformHeading too.
             return normalize_terrain(
                 source.addBands(filtered, None, True), elevation=terrain_elevation
             )

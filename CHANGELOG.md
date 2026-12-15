@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.34.1] - 2026-12-15
+
 ### Fixed
 - Sentinel-1 terrain normalization uses a same-orbit donor when a scene lacks `platformHeading` (#211).
 

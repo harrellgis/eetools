@@ -1,8 +1,12 @@
 """Test Sentinel-1 radiometric terrain normalisation."""
 
+import math
+from collections.abc import Callable
+from types import ModuleType
 from typing import cast
 from unittest.mock import Mock, patch
 
+import ee
 import pytest
 
 from eetools.constants import S1_ANGLE_BAND, S1_GRD_COLLECTION
@@ -55,7 +59,73 @@ def test_terrain_runs_last_on_the_source_scene(use_edges, use_speckle):
         else:
             step.assert_not_called()
     source.addBands.assert_called_once_with(expected, None, True)
-    normalize.assert_called_once_with(source.addBands.return_value)
+    normalize.assert_called_once_with(source.addBands.return_value, elevation=None)
+
+
+def test_terrain_elevation_reaches_normalization() -> None:
+    elevation = Mock()
+    _, image, _, _, normalize = _build(
+        apply_terrain_normalization=True, terrain_elevation=elevation
+    )
+    normalize.assert_called_once_with(
+        image.select.return_value.addBands.return_value, elevation=elevation
+    )
+
+
+def test_terrain_elevation_requires_normalization() -> None:
+    with patch.object(preprocessing, "validate_s1_grd_date_range") as validate:
+        with pytest.raises(ValueError, match="apply_terrain_normalization"):
+            preprocessing.get_s1_grd_collection(
+                "AOI", "S", "E", terrain_elevation=Mock()
+            )
+        validate.assert_not_called()
+
+
+@pytest.mark.ee
+@pytest.mark.parametrize(
+    "heading, expected", [(-12.0, 258.0), (192.0, 102.0), (-168.0, 102.0)]
+)
+def test_sensor_azimuth(
+    ee_session: ModuleType, heading: float, expected: float
+) -> None:
+    from eetools.sensors.sentinel1.terrain import _sensor_azimuth
+
+    image = ee_session.Image.constant(0).set("platformHeading", heading)
+    assert _sensor_azimuth(image).getInfo() == pytest.approx(expected, abs=1e-9)
+
+
+@pytest.mark.ee
+def test_normalize_terrain_on_facing_plane(
+    ee_session: ModuleType, point: ee.Geometry, first_value: Callable[..., float | None]
+) -> None:
+    from eetools.sensors.sentinel1.terrain import normalize_terrain
+
+    # UTM 37S, metre pixels with rows increasing southward.
+    proj = ee_session.Projection("EPSG:32737", [1, 0, 255000, 0, -1, 9624000])
+    xy = ee.Image.pixelCoordinates(proj)
+    aspect = math.radians(103)
+    plane = (
+        xy.select("y")
+        .multiply(math.cos(aspect))
+        .subtract(xy.select("x").multiply(math.sin(aspect)))
+        .multiply(math.tan(math.radians(15)))
+        .rename("elevation")
+        .setDefaultProjection(proj)
+        .clip(point.buffer(100).bounds())
+    )
+    image = ee.Image(
+        ee.Image.constant([-10, 39])
+        .rename(["VV", S1_ANGLE_BAND])
+        .setDefaultProjection(proj)
+        .set("platformHeading", 193)
+    )
+    corrected = normalize_terrain(image, elevation=plane)
+    delta = corrected.subtract(image.select("VV"))
+    assert first_value(delta, "VV") == pytest.approx(-1.503, abs=0.02)
+    outside = corrected.reduceRegion(
+        reducer=ee.Reducer.first(), geometry=ee.Geometry.Point([36.81, -3.4]), scale=1
+    )
+    assert outside.get("VV").getInfo() is None
 
 
 @pytest.mark.ee

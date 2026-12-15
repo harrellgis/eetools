@@ -4,7 +4,7 @@ import math
 
 import ee
 
-from eetools.constants import S1_ANGLE_BAND
+from eetools.constants import S1_ANGLE_BAND, S1_HEADING_PROPERTY
 from eetools.sensors.dem.preprocessing import get_terrain
 from eetools.utils import linear_to_db
 
@@ -31,7 +31,13 @@ def _terrain_correction_db(
     return linear_to_db(ratio.divide(theta_rad.cos()).updateMask(visible))
 
 
-def normalize_terrain(image: ee.Image) -> ee.Image:
+def _sensor_azimuth(image: ee.Image) -> ee.Number:
+    """Return the bearing towards the sensor in degrees clockwise from north."""
+    heading = ee.Number(image.get(S1_HEADING_PROPERTY))
+    return heading.subtract(90).mod(360).add(360).mod(360)
+
+
+def normalize_terrain(image: ee.Image, elevation: ee.Image | None = None) -> ee.Image:
     """Correct Sentinel-1 backscatter for slope and mask layover and shadow.
 
     Never mix the gamma0 output with sigma0, or ascending with descending passes. The correction is partial. It is
@@ -39,24 +45,19 @@ def normalize_terrain(image: ee.Image) -> ee.Image:
     low, slopes facing away too high.
 
     Args:
-        image: Sentinel-1 GRD scene with sigma0 bands in dB, the ``angle`` band and its original footprint.
+        image: GRD scene with sigma0 in dB, the ``angle`` band and ``platformHeading``.
+        elevation: Elevation in metres, defaulting to Copernicus GLO-30.
 
     Returns:
-        The backscatter bands as gamma0 in dB, without ``angle``; image properties are kept.
+        Gamma0 bands in dB with scene properties preserved and missing slopes masked.
     """
     angle = image.select(S1_ANGLE_BAND)
-    # The incidence angle falls towards the sensor, so its aspect points there.
-    azimuth = (
-        ee.Terrain.aspect(angle)
-        .reduceRegion(reducer=ee.Reducer.mean(), geometry=angle.geometry(), scale=1000)
-        .getNumber("aspect")
-    )
-    terrain = get_terrain(add_elevation=False)
+    terrain = get_terrain(elevation=elevation, add_elevation=False)
     correction = _terrain_correction_db(
         angle,
         terrain.select("slope"),
         terrain.select("aspect").unmask(0),  # flat ground has no aspect
-        ee.Image.constant(azimuth),
+        ee.Image.constant(_sensor_azimuth(image)),
     )
     bands = image.bandNames().remove(S1_ANGLE_BAND)
     corrected = image.select(bands).add(correction).toFloat()

@@ -45,6 +45,7 @@ def get_s1_grd_collection(
     apply_edge_masking: bool = True,
     apply_speckle_filtering: bool = True,
     apply_terrain_normalization: bool = False,
+    terrain_elevation: ee.Image | None = None,
 ) -> ee.ImageCollection:
     """Build a filtered COPERNICUS/S1_GRD backscatter collection.
     Keep a single orbit pass for consistent look geometry across a time series.
@@ -61,10 +62,14 @@ def get_s1_grd_collection(
         apply_speckle_filtering: True (default) applies a focal-median filter.
         apply_terrain_normalization: True corrects slope effects and returns gamma0 instead of sigma0 (see
             ``terrain.normalize_terrain`` for its limits); default False.
+        terrain_elevation: Elevation in metres for normalization, defaulting to Copernicus GLO-30.
 
     Returns:
         Requested backscatter bands in dB without spectral indices, with edge masking and speckle filtering per the flags.
     """
+    if terrain_elevation is not None and not apply_terrain_normalization:
+        raise ValueError("terrain_elevation requires apply_terrain_normalization=True")
+
     pols = (
         list(polarizations)
         if polarizations is not None
@@ -94,7 +99,9 @@ def get_s1_grd_collection(
             if apply_speckle_filtering:
                 filtered = apply_speckle_filter(filtered)
             # Back onto the source: the speckle filter drops the scene footprint.
-            return normalize_terrain(source.addBands(filtered, None, True))
+            return normalize_terrain(
+                source.addBands(filtered, None, True), elevation=terrain_elevation
+            )
 
         return col.map(_filter_and_normalize)
 

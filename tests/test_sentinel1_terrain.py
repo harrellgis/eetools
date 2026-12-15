@@ -95,6 +95,38 @@ def test_sensor_azimuth(
 
 
 @pytest.mark.ee
+@pytest.mark.slow
+def test_terrain_with_missing_heading(ee_session: ModuleType) -> None:
+    from eetools.sensors.sentinel1.terrain import _sensor_azimuth, normalize_terrain
+
+    image = ee_session.Image(
+        S1_GRD_COLLECTION
+        + "/S1A_IW_GRDH_1SDV_20230828T155631_20230828T155656_050077_0606A8_B4F8"
+    )
+    box = image.geometry().centroid(1).buffer(100).bounds()
+    stats = (
+        normalize_terrain(image)
+        .select(["VV", "VH"])
+        .reduceRegion(reducer=ee.Reducer.mean(), geometry=box, scale=10)
+    )
+    # Never None: the dictionary is built here.
+    out = cast(
+        dict,
+        ee.Dictionary(
+            {
+                "has_heading": image.propertyNames().contains("platformHeading"),
+                "azimuth": _sensor_azimuth(image),
+                "stats": stats,
+            }
+        ).getInfo(),
+    )
+    assert not out["has_heading"]
+    assert out["azimuth"] == pytest.approx((-11.967 - 90) % 360, abs=0.1)
+    assert out["stats"]["VV"] is not None
+    assert out["stats"]["VH"] is not None
+
+
+@pytest.mark.ee
 def test_normalize_terrain_on_facing_plane(
     ee_session: ModuleType, point: ee.Geometry, first_value: Callable[..., float | None]
 ) -> None:

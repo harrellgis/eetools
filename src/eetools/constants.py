@@ -475,6 +475,8 @@ S1_GRD_COLLECTION = "COPERNICUS/S1_GRD"
 S1_DEFAULT_POLARIZATIONS = ["VV", "VH"]
 S1_ANGLE_BAND = "angle"  # incidence angle to the ellipsoid, degrees
 S1_HEADING_PROPERTY = "platformHeading"
+S1_RELATIVE_ORBIT_PROPERTY = "relativeOrbitNumber_start"
+S1_ORBIT_PASS_PROPERTY = "orbitProperties_pass"
 S1_DEFAULT_INSTRUMENT_MODE = "IW"  # Interferometric Wide — the standard land mode
 # ASCENDING and DESCENDING look geometries differ and must never be mixed in a
 # time series; the builder pins one pass (override per analysis).

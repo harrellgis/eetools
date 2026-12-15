@@ -4,7 +4,13 @@ import math
 
 import ee
 
-from eetools.constants import S1_ANGLE_BAND, S1_HEADING_PROPERTY
+from eetools.constants import (
+    S1_ANGLE_BAND,
+    S1_GRD_COLLECTION,
+    S1_HEADING_PROPERTY,
+    S1_ORBIT_PASS_PROPERTY,
+    S1_RELATIVE_ORBIT_PROPERTY,
+)
 from eetools.sensors.dem.preprocessing import get_terrain
 from eetools.utils import linear_to_db
 
@@ -33,7 +39,25 @@ def _terrain_correction_db(
 
 def _sensor_azimuth(image: ee.Image) -> ee.Number:
     """Return the bearing towards the sensor in degrees clockwise from north."""
-    heading = ee.Number(image.get(S1_HEADING_PROPERTY))
+    donor = (
+        ee.ImageCollection(S1_GRD_COLLECTION)
+        .filter(
+            ee.Filter.eq(
+                S1_RELATIVE_ORBIT_PROPERTY, image.get(S1_RELATIVE_ORBIT_PROPERTY)
+            )
+        )
+        .filter(ee.Filter.eq(S1_ORBIT_PASS_PROPERTY, image.get(S1_ORBIT_PASS_PROPERTY)))
+        .filter(ee.Filter.notNull([S1_HEADING_PROPERTY]))
+        .filterBounds(image.geometry().centroid(1))
+        .first()
+    )
+    heading = ee.Number(
+        ee.Algorithms.If(
+            image.propertyNames().contains(S1_HEADING_PROPERTY),
+            image.get(S1_HEADING_PROPERTY),
+            donor.get(S1_HEADING_PROPERTY),
+        )
+    )
     return heading.subtract(90).mod(360).add(360).mod(360)
 
 
@@ -44,7 +68,7 @@ def normalize_terrain(image: ee.Image, elevation: ee.Image | None = None) -> ee.
     near the layover and shadow limits, which move with the incidence angle (facing slopes too low, away too high).
 
     Args:
-        image: GRD scene with sigma0 in dB, the ``angle`` band and ``platformHeading``.
+        image: GRD scene with sigma0 in dB and ``angle``; missing heading uses an orbit donor.
         elevation: Elevation in metres, defaulting to Copernicus GLO-30.
 
     Returns:

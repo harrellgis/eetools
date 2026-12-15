@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-15
+
 ### Added
 - Sentinel-1 terrain normalization accepts a custom DEM via `elevation` in `normalize_terrain` or `terrain_elevation` in `get_s1_grd_collection` (#208).
 

@@ -245,6 +245,7 @@ def test_terrain_reduces_slope_effect_at_innsbruck(ee_session, orbit_pass):
     assert gap_after <= gap_before / 2
     side_gap_before = abs(stats["side_a_before"] - stats["side_b_before"])
     side_gap_after = abs(stats["side_a_after"] - stats["side_b_after"])
-    assert side_gap_after <= side_gap_before + 0.2
+    # 0.33.0's angle-band azimuth grows this gap by 1.4-2.7 dB here; see specs/208-s1-terrain-dem/review.md.
+    assert side_gap_after <= side_gap_before + 0.5
     assert stats["flat_kept"] >= 0.99
     assert stats["VV_mean"] is not None
